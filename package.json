@@ -1,0 +1,14 @@
+{
+  "name": "ponto-inova",
+  "version": "1.0.0",
+  "description": "Controle de ponto com autoatendimento, banco de horas e regras da CLT parametrizáveis",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "start": "node server.js",
+    "demo": "node scripts/seed-db.js",
+    "test": "node --test",
+    "build:demo": "node scripts/build-demo.js"
+  }
+}
