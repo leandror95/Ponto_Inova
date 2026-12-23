@@ -21,7 +21,7 @@ const TELAS = {
   inicio: Meu.Inicio, espelho: Meu.Espelho, banco: Meu.Banco, pedidos: Meu.Pedidos, escala: Meu.Escala, holerites: Meu.Holerites, mural: Meu.Mural,
   equipe: de(P, 'Equipe'), aprovacoes: de(P, 'Aprovacoes'), escalas: de(P, 'Escalas'), saldos: de(P, 'Saldos'), alertas: de(P, 'Alertas'), jornadas: de(P, 'Jornadas'), locais: de(P, 'Locais'), regras: de(P, 'Regras'), fechamento: de(P, 'Fechamento'),
   painel: de(G, 'Visao'), colaboradores: de(G, 'Colaboradores'), ferias: de(G, 'Ferias'), publicacoes: de(G, 'Publicacoes'), auditoria: de(G, 'Auditoria'), acessos: de(A, 'Acessos'), organograma: de(() => import('@/telas/organograma'), 'Organograma'), areas: de(E, 'Areas'), centros: de(E, 'Centros'), empresas: de(E, 'Empresas'), clientes: de(L, 'Clientes'), plataforma: de(L, 'Equipe'), dependentes: de(D, 'Dependentes'), familia: de(D, 'MeusDependentes'),
-  folha: de(F, 'Folha'), contratos: de(F, 'Contratos'), lancamentos: de(F, 'Lancamentos'), rescisao: de(F, 'Rescisao'), tabelas: de(F, 'Tabelas'),
+  folha: de(F, 'Folha'), contratos: de(F, 'Contratos'), lancamentos: de(F, 'Lancamentos'), rescisao: de(F, 'Rescisao'), tabelas: de(F, 'Tabelas'), verbas: de(() => import('@/telas/verbas'), 'Verbas'),
 };
 
 export const Marca = ({ className, fundo = '#ffd43d', traco = '#221c02' }) => <span className={cn('flex items-center gap-2.5 text-lg font-bold tracking-tight', className)} style={{ fontStretch: '112%' }}><svg viewBox="0 0 24 24" className="size-7" aria-hidden><path d="M8 1h11a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4V8z" fill={fundo} /><path d="M12 7v5.5l3.5 2" stroke={traco} strokeWidth="2.4" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>Inova</span>;

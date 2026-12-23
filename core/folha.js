@@ -1,4 +1,5 @@
 // Motor da folha: funções puras. Dinheiro sempre em centavos inteiros; percentuais em centésimos (750 = 7,5%).
+import { VARIAVEIS, analisar, avaliar, mostrar } from './formula.js';
 import { diaNum, diaSemana, dias, fimDoMes, somaDias, somaMeses } from './datas.js';
 
 const pct = (v, p) => Math.round((v * p) / 10000);
@@ -59,16 +60,24 @@ export const reais = (c) => (c / 100).toLocaleString('pt-BR', { minimumFractionD
 const hs = (m) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
 
 class Recibo {
-  constructor(t, rubricas) { this.t = t; this.rub = new Map([...RUBRICAS, ...rubricas].map((r) => [r.id, r])); this.itens = []; }
+  constructor(t, rubricas) { this.t = t; this.rub = new Map([...RUBRICAS, ...rubricas].map((r) => [r.id, r])); this.itens = []; this.formulas = []; this.erros = []; }
   add(cod, valor, ref = '', memo = '', nome) {
     valor = Math.round(valor);
-    if (valor > 0) { const r = this.rub.get(cod); this.itens.push({ cod, nome: nome || r.nome, tipo: r.tipo, inc: r.inc, ref, valor, memo }); }
+    if (valor > 0) { const r = this.rub.get(cod); this.itens.push({ cod, codigo: r.codigo || cod, nome: nome || r.nome, tipo: r.tipo, inc: r.inc, ref, valor, memo }); }
     return valor;
   }
+  /** Lançamento do mês: valor fixo ou fórmula, que só é calculada no fechamento do recibo. */
+  lancar(l) {
+    if (!l.formula) { this.add(l.rubrica, l.valor, l.ref || '', l.obs || '', l.nome); return; }
+    const todas = [...this.rub.values()].map((r) => ({ id: r.id, codigo: r.codigo || r.id }));
+    try { const a = analisar(l.formula, todas); this.formulas.push({ ...l, ...a, nomeVerba: this.rub.get(l.rubrica).nome, mostra: mostrar(a.texto, todas) }); } catch (e) { this.erros.push(`${this.rub.get(l.rubrica)?.nome || 'Verba'}: ${e.message}`); }
+  }
   base(k) { return Math.max(0, this.itens.reduce((s, i) => s + (i.inc.includes(k) ? (i.tipo === 'P' ? i.valor : -i.valor) : 0), 0)); }
-  /** Descontos legais e fechamento. `ja` = INSS já calculado na mesma competência. */
-  fechar(col, { impostos = true, ja = { base: 0, inss: 0 }, extra = {} } = {}) {
-    const t = this.t, bi = this.base('i'), br = this.base('r'), bf = this.base('f');
+  soma(k) { return this.itens.filter((i) => i.tipo === k).reduce((s, i) => s + i.valor, 0); }
+  /** Bases, salário-família e descontos legais sobre os itens atuais. */
+  tributar(col, impostos, ja) {
+    const t = this.t, bi = this.base('i'), br = this.base('r'), bf = this.base('f'), fam = this.familia;
+    if (fam && bi <= t.famLimite) this.add('030', col.filhos * t.famCota * fam.prop, `${col.filhos} filho(s)`, `R$ ${reais(t.famCota)} por filho até 14 anos.`);
     let inss = 0, irrf = 0;
     if (impostos) {
       inss = this.add('101', Math.max(0, calcInss(bi + ja.base, t) - ja.inss), '', `Tabela progressiva sobre R$ ${reais(Math.min(bi + ja.base, t.inss.at(-1)[0]))}${ja.inss ? `, menos R$ ${reais(ja.inss)} já descontados nas férias` : ''}.`);
@@ -76,12 +85,40 @@ class Recibo {
       const x = calcIrrf(br, inss, col.dependentes || 0, pensao, t);
       irrf = this.add('102', x.valor, '', `Base de R$ ${reais(x.base)} após ${x.simples ? 'desconto simplificado' : 'INSS, dependentes e pensão'}: R$ ${reais(x.cheio)}${x.red ? `, menos redução de R$ ${reais(x.red)} da Lei 15.270/2025` : ''}.`);
     }
-    const soma = (k) => this.itens.filter((i) => i.tipo === k).reduce((s, i) => s + i.valor, 0), fgts = pct(bf, t.fgts);
+    return { bi, br, bf, inss, irrf };
+  }
+  /** Descontos legais e fechamento. `ja` = INSS já calculado na mesma competência. */
+  fechar(col, { impostos = true, ja = { base: 0, inss: 0 }, extra = {} } = {}) {
+    const t = this.t, fixos = this.itens, fs = this.formulas;
+    let vals = fs.map(() => 0), r, pronto = !fs.length;
+    // Fórmula e imposto podem depender um do outro (pensão sobre o líquido reduz o IRRF): repete até os valores pararem de mudar.
+    for (let n = 0; n < 60; n++) {
+      this.itens = [...fixos];
+      const ctx = { verba: (id) => this.itens.filter((i) => i.cod === id || (id === '001' && i.cod === '080')).reduce((s, i) => s + i.valor, 0) / 100 };
+      fs.forEach((f, k) => this.add(f.rubrica, vals[k], f.ref || '', '', f.nome));
+      r = this.tributar(col, impostos, ja);
+      if (pronto) break;
+      const v = { SALARIO: col.salario / 100, PROVENTOS: this.soma('P') / 100, DESCONTOS: this.soma('D') / 100, INSS: r.inss / 100, IRRF: r.irrf / 100, BASE_INSS: r.bi / 100, BASE_IRRF: r.br / 100, BASE_FGTS: r.bf / 100, SALARIO_MINIMO: t.minimo / 100, DIAS: extra.dias ?? 30, DEPENDENTES: col.dependentes || 0, FILHOS: col.filhos || 0 };
+      ctx.var = (k) => v[k];
+      const novo = fs.map((f) => { try { return Math.max(0, Math.round(avaliar(f.ast, ctx) * 100 + 1e-6)); } catch (e) { f.erro = e.message; return 0; } });
+      if (novo.every((x, k) => Math.abs(x - vals[k]) <= (n > 20 ? 1 : 0))) {
+        fs.forEach((f, k) => {
+          const usa = [...f.refs.map((id) => `${this.rub.get(id).nome}: R$ ${reais(Math.round(ctx.verba(id) * 100))}`), ...f.vars.map((x) => `${VARIAVEIS[x]}: ${['DIAS', 'DEPENDENTES', 'FILHOS'].includes(x) ? v[x] : `R$ ${reais(Math.round(v[x] * 100))}`}`)];
+          f.memo = `Fórmula ${f.mostra}. ${usa.join('; ')}.${f.obs ? ` ${f.obs}` : ''}`;
+          const it = this.itens.slice(fixos.length).find((i) => i.cod === f.rubrica && i.valor === vals[k] && !i.memo); if (it) it.memo = f.memo;
+        });
+        pronto = true; break;
+      }
+      vals = novo;
+    }
+    for (const f of fs) if (f.erro) this.erros.push(`${f.nomeVerba}: ${f.erro}`);
+    if (!pronto) this.erros.push(`${fs.map((f) => f.nomeVerba).join(', ')}: a fórmula depende do próprio resultado e não chega a um valor.`);
+    const { bi, br, bf, inss, irrf } = r, soma = (k) => this.soma(k), fgts = pct(bf, t.fgts);
     const enc = t.simples ? 0 : pct(bi, t.patronal) + pct(bi, t.rat) + pct(bi, t.terceiros);
     return {
       col: col.id, nome: col.nome, cargo: col.cargo, setor: col.setor || 'Sem setor', rateio: col.rateio || null, matricula: col.matricula, salario: col.salario || 0,
       itens: this.itens.map(({ inc, ...i }) => ({ ...i, v: inc.includes('v') })), proventos: soma('P'), descontos: soma('D'), liquido: soma('P') - soma('D'),
-      baseInss: bi, baseIrrf: br, baseFgts: bf, inss, irrf, fgts, encargos: enc, custo: soma('P') - this.itens.filter((i) => ['110', '111', '112', '142'].includes(i.cod)).reduce((s, i) => s + i.valor, 0) - this.itens.filter((i) => ['050', '030'].includes(i.cod)).reduce((s, i) => s + i.valor, 0) + fgts + enc, ...extra,
+      baseInss: bi, baseIrrf: br, baseFgts: bf, inss, irrf, fgts, encargos: enc, custo: soma('P') - this.itens.filter((i) => ['110', '111', '112', '142'].includes(i.cod)).reduce((s, i) => s + i.valor, 0) - this.itens.filter((i) => ['050', '030'].includes(i.cod)).reduce((s, i) => s + i.valor, 0) + fgts + enc, ...(this.erros.length && { erros: this.erros }), ...extra,
     };
   }
 }
@@ -121,8 +158,8 @@ export function folhaMensal({ col, mes, ponto: p, regras: r, t, lanc = [], feria
   f.add('110', Math.min(p.faltas || 0, d.dias) * vd, `${p.faltas} dia(s)`, `R$ ${reais(fixa)} ÷ 30 por dia.`);
   f.add('111', h(p.atraso || 0, 1), hs(p.atraso || 0), valorHora);
   if (t.dsrPerdido) f.add('112', (p.repousosPerdidos || 0) * vd, `${p.repousosPerdidos} semana(s)`, 'Falta sem justificativa na semana (Lei 605/49).');
-  for (const l of lanc) f.add(l.rubrica, l.valor, l.ref || '', l.obs || '', l.nome);
-  if (col.filhos && f.base('i') <= t.famLimite) f.add('030', col.filhos * t.famCota * prop, `${col.filhos} filho(s)`, `R$ ${reais(t.famCota)} por filho até 14 anos.`);
+  for (const l of lanc) f.lancar(l);
+  if (col.filhos) f.familia = { prop };
   if (col.vt) f.add('120', Math.min(col.vt, pct(col.salario * prop, t.vt)), `${t.vt / 100}%`, 'Até 6% do salário, limitado ao custo do vale.');
   f.add('140', adiantado, '', 'Pago no adiantamento deste mês.');
   return f.fechar(col, { ja: jaFerias, extra: { dias: d.dias } });
@@ -204,7 +241,7 @@ export function rescisao({ col, data, motivo, avisoTrabalhado = false, saldoFgts
   f.add('110', (p.faltas || 0) * (fixa / 30), `${p.faltas} dia(s)`);
   f.add('081', (rem / 30) * dAviso, `${dAviso} dias`, `30 dias mais 3 por ano completo (${anos})${m.aviso === 'metade' ? ', pela metade no acordo' : ''} (Lei 12.506/2011).`);
   if (m.aviso === 'empregado' && !avisoTrabalhado) f.add('142', rem, '30 dias', 'Aviso não cumprido pelo empregado (CLT art. 487 §2º).');
-  for (const l of lanc) f.add(l.rubrica, l.valor, l.ref || '', l.obs || '', l.nome);
+  for (const l of lanc) f.lancar(l);
   if (col.vt) f.add('120', Math.min(col.vt, pct((col.salario / 30) * ds, t.vt)), `${t.vt / 100}%`, 'Até 6% do salário, limitado ao custo do vale.');
   f.add('140', adiantado, '', 'Pago no adiantamento deste mês.');
   const ps = periodosFerias(col, gozados, proj);
@@ -217,7 +254,7 @@ export function rescisao({ col, data, motivo, avisoTrabalhado = false, saldoFgts
   // O 13º é tributado em separado; entra no recibo com os próprios descontos.
   const cheio13 = calcInss(d13, t), inss13 = Math.max(0, cheio13 - inss13Pago), ir13 = Math.max(0, calcIrrf(d13, cheio13, col.dependentes || 0, 0, t).valor - irrf13Pago);
   const principal = f.fechar(col, { ja: jaFerias }), it = principal.itens;
-  const junta = (cod, nome, tipo, ref, valor, memo) => { if (valor > 0) { it.push({ cod, nome, tipo, ref, valor, memo }); principal[tipo === 'P' ? 'proventos' : 'descontos'] += valor; } };
+  const junta = (cod, nome, tipo, ref, valor, memo) => { if (valor > 0) { it.push({ cod, codigo: f.rub.get(cod).codigo || cod, nome, tipo, ref, valor, memo }); principal[tipo === 'P' ? 'proventos' : 'descontos'] += valor; } };
   junta('071', '13º proporcional', 'P', `${av}/12`, d13, `R$ ${reais(rem)} × ${av}/12.`);
   junta('141', '13º já pago', 'D', '', Math.min(pago13, d13), 'Parcela paga neste ano.');
   junta('101', 'INSS do 13º', 'D', '', inss13, 'Cálculo separado do salário.');

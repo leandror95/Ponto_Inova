@@ -1,6 +1,7 @@
 // Ações dos apps Folha e Pessoas. Usam o mesmo serviço, cadastro e auditoria do Ponto.
 import { dataValida, mesValido, somaDias, somaMeses, fimDoMes, diaNum } from './datas.js';
 import { TABELAS, RUBRICAS, MANUAIS, MOTIVOS, tabelaEm, folhaMensal, adiantamento, decimo, reciboFerias, rescisao, periodosFerias, vencimentos, remuneracaoFixa, avos13 } from './folha.js';
+import { VARIAVEIS, analisar, mostrar, normal } from './formula.js';
 import { totais } from './clt.js';
 import { sha256 } from './sha256.js';
 import { ADMIN } from './acessos.js';
@@ -25,11 +26,17 @@ export function acoesSuite({ L, M, exigir, texto }) {
   // ---------- apoio (this = Servico) ----------
   /** Tabelas do governo e do cliente, com os encargos próprios da empresa (Simples, RAT, terceiros) por cima. */
   const tab = (s, d, emp) => ({ ...tabelaEm(s.db.todos('tabelas'), d), ...emp?.encargos });
-  const rubs = (s) => s.db.todos('rubricas');
+  /** Todas as verbas: as do sistema com o código e a fórmula escolhidos pelo cliente, mais as próprias. */
+  const rubs = (s) => {
+    const cfg = new Map(s.db.todos('verbas').map((v) => [v.id, v]));
+    return [...RUBRICAS, ...s.db.todos('rubricas')].map((r) => ({ ...r, codigo: r.id, formula: null, todos: false, ...cfg.get(r.id) }));
+  };
+  const lancavel = (r) => !r.sistema || MANUAIS.includes(r.id);
+  const tentar = (f) => { try { return f(); } catch (e) { exigir(false, e.message); } };
   const contrato = (c, d) => ({ ...c, salario: ate([...(c.salarios || [])].sort((a, b) => a.de.localeCompare(b.de)), 'de', d)?.valor || c.salarios?.[0]?.valor || 0 });
   /** Contrato na data, com o rateio e os dependentes que valem naquele mês. */
   const pessoa = (s, c, d) => ({ ...contrato(c, d), rateio: rateioDe(s.db, c), ...contagem(s, c, d.slice(0, 7)) });
-  const verbasBeneficio = (s) => [...RUBRICAS.filter((r) => ['044', '121', '122', '123'].includes(r.id)), ...rubs(s).filter((r) => !r.inc)];
+  const verbasBeneficio = (s) => rubs(s).filter((r) => (r.sistema ? ['044', '121', '122', '123'].includes(r.id) : !r.inc && !r.formula));
   const doMes = (c, mes) => c.admissao <= fimDoMes(mes) && (!c.desligamento || c.desligamento >= `${mes}-01`);
   const folhas = (s, f) => s.db.todos('folhas').filter(f);
   const folhaDe = (s, mes, tipo, emp) => s.db.todos('folhas').find((f) => f.mes === mes && f.tipo === tipo && f.empresa === emp) || null;
@@ -48,6 +55,8 @@ export function acoesSuite({ L, M, exigir, texto }) {
     if (f.mes > s.hoje().slice(0, 7)) return 'Este mês ainda não começou.';
     if (f.semSalario.length) return `Cadastre o salário de: ${f.semSalario.join(', ')}.`;
     const neg = f.linhas.filter((l) => l.liquido < 0);
+    const errado = f.linhas.find((l) => l.erros);
+    if (errado) return `Fórmula com problema em ${errado.nome}. ${errado.erros[0]}`;
     return neg.length ? `Líquido negativo: ${neg.map((l) => l.nome).join(', ')}. Revise os descontos.` : null;
   }
   const feriasDe = (s, id) => s.db.todos('afastamentos').filter((a) => a.col === id && a.tipo === 'ferias');
@@ -61,10 +70,12 @@ export function acoesSuite({ L, M, exigir, texto }) {
     return f ? f.linhas.find((l) => l.id === c.id) || {} : s.linhaMes(c, mes);
   };
   function lancamentos(s, id, mes) {
-    return [...s.db.todos('lancFolha').filter((l) => l.col === id && l.de <= mes && (!l.ate || mes <= l.ate)).map((l) => {
+    const vs = rubs(s), l = [...s.db.todos('lancFolha').filter((l) => l.col === id && l.de <= mes && (!l.ate || mes <= l.ate)).map((l) => {
       const n = (m) => +m.slice(0, 4) * 12 + +m.slice(5);
-      return { ...l, ref: l.ate && l.ate !== l.de ? `${n(mes) - n(l.de) + 1}/${n(l.ate) - n(l.de) + 1}` : '' };
+      return { ...l, formula: l.usaFormula ? l.formula || vs.find((v) => v.id === l.rubrica)?.formula : null, ref: l.ate && l.ate !== l.de ? `${n(mes) - n(l.de) + 1}/${n(l.ate) - n(l.de) + 1}` : '' };
     }), ...beneficiosDe(s, id, mes, verbasBeneficio(s))];
+    // Verba com fórmula para todos; um lançamento da mesma verba para a pessoa substitui a regra geral.
+    return [...l, ...vs.filter((v) => v.formula && v.todos && !l.some((x) => x.rubrica === v.id)).map((v) => ({ rubrica: v.id, formula: v.formula }))];
   }
   function feriasPagas(s, id, mes) {
     const l = folhas(s, (f) => f.tipo === 'ferias' && f.mes === mes && f.linhas[0].col === id).map((f) => f.linhas[0]);
@@ -72,6 +83,9 @@ export function acoesSuite({ L, M, exigir, texto }) {
   }
   const chave = (mes, tipo) => (tipo === 'decimo1' ? `${mes.slice(0, 4)}-11` : tipo === 'decimo2' ? `${mes.slice(0, 4)}-12` : mes);
 
+  const mensalDe = (s, c, mes, { t, r, rubricas, lanc }) => folhaMensal({
+    col: c, mes, ponto: pontoDe(s, c, mes), regras: r, t, rubricas, ferias: feriasDe(s, c.id), feriados: s.ctx().feriados, lanc, adiantado: linhaDe(s, mes, 'adiantamento', c.id)?.liquido || 0, jaFerias: feriasPagas(s, c.id, mes),
+  });
   function calcular(s, mes, tipo, emp) {
     const fim = fimDoMes(mes), t = tab(s, fim, emp), r = s.ctx().regrasEm(fim), rubricas = rubs(s), ano = mes.slice(0, 4), semSalario = [], linhas = [];
     for (const c0 of s.db.todos('colaboradores').filter((c) => doMes(c, mes) && s.empregador(c).id === emp.id && !linhaDe(s, mes, tipo, c.id)).sort((a, b) => a.nome.localeCompare(b.nome))) {
@@ -81,10 +95,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
       let x = null;
       if (tipo === 'mensal') {
         if (s.db.todos('folhas').some((f) => f.tipo === 'rescisao' && f.mes === mes && f.linhas[0].col === c.id)) continue;
-        x = folhaMensal({
-          col: c, mes, ponto: pontoDe(s, c, mes), regras: r, t, rubricas, ferias, feriados: s.ctx().feriados, lanc: lancamentos(s, c.id, mes), adiantado: na('adiantamento')?.liquido || 0,
-          jaFerias: feriasPagas(s, c.id, mes),
-        });
+        x = mensalDe(s, c, mes, { t, r, rubricas, lanc: lancamentos(s, c.id, mes) });
       } else if (tipo === 'adiantamento') x = adiantamento({ col: c, mes, t, ferias, rubricas });
       else if (!c.desligamento && avos13(c, +ano, `${ano}-12-31`)) x = decimo({ col: c, ano: +ano, parcela: tipo === 'decimo1' ? 1 : 2, t, rubricas, media: media(s, c.id, `${ano}-01`, `${ano}-12`), pago: tipo === 'decimo2' ? na('decimo1', `${ano}-11`)?.liquido || 0 : 0 });
       if (x?.proventos) linhas.push(x);
@@ -113,6 +124,30 @@ export function acoesSuite({ L, M, exigir, texto }) {
     });
   }
 
+  /** Confere a fórmula e devolve a versão guardada, com ids no lugar dos códigos. */
+  function lerFormula(vs, r, txt) {
+    const a = tentar(() => analisar(txt, vs)), usa = (k) => a.vars.includes(k);
+    exigir(!a.refs.includes(r.id), 'A fórmula não pode usar a própria verba.');
+    exigir(!(r.tipo === 'P' && usa('PROVENTOS')) && !(r.tipo === 'D' && usa('DESCONTOS')), `Esta verba faz parte de ${r.tipo === 'P' ? 'PROVENTOS' : 'DESCONTOS'}, então não pode usar essa soma.`);
+    for (const [k, i, n] of [['BASE_INSS', 'i', 'INSS'], ['BASE_IRRF', 'r', 'IRRF'], ['BASE_FGTS', 'f', 'FGTS']]) exigir(!(usa(k) && r.inc.includes(i)), `Esta verba entra na base do ${n}, então não pode usar essa base.`);
+    // Volta por outras verbas com fórmula.
+    const visto = new Set(), anda = (ids) => { for (const id of ids) { exigir(id !== r.id, 'Esta fórmula e a de outra verba dependem uma da outra.'); if (visto.has(id)) continue; visto.add(id); const v = vs.find((x) => x.id === id); if (v?.formula) anda(analisar(v.formula, vs).refs); } };
+    anda(a.refs);
+    return a.texto;
+  }
+  function lerVerba(s, p) {
+    const vs = rubs(s), velha = p.id ? vs.find((v) => v.id === p.id) : null, fixa = !!velha?.sistema;
+    exigir(!p.id || velha, 'Verba não encontrada.', 404);
+    const codigo = texto(p.codigo, 6), nome = fixa ? velha.nome : texto(p.nome, 60), tipo = fixa ? velha.tipo : p.tipo, inc = fixa ? velha.inc : p.inc || '';
+    exigir(/^\d{1,6}$/.test(codigo), 'O código usa só números, até 6 dígitos.');
+    const dona = vs.find((v) => v.id !== p.id && normal(v.codigo) === normal(codigo));
+    exigir(!dona, `O código ${codigo} já é da verba ${dona?.nome}.`);
+    exigir(nome.length >= 3 && ['P', 'D'].includes(tipo), 'Informe nome e tipo da verba.');
+    exigir(/^[irfvp]*$/.test(inc) && !(inc.includes('p') && tipo === 'P'), 'Incidência inválida.');
+    const v = { id: velha?.id || 'nova', codigo, nome, tipo, inc, sistema: fixa };
+    const formula = lancavel(v) && texto(p.formula, 300) ? lerFormula([...vs.filter((x) => x.id !== v.id), v], v, p.formula) : null;
+    return { velha, v: { ...v, formula, todos: !!formula && !!p.todos } };
+  }
   return {
     ...acoesDependentes({ L, M, exigir, texto }, verbasBeneficio),
     // ================= Folha =================
@@ -180,19 +215,20 @@ export function acoesSuite({ L, M, exigir, texto }) {
       return { n: l.length };
     }),
     lancamentosFolha: L(function (u) {
-      const r = [...RUBRICAS, ...rubs(this)], mes = this.hoje().slice(0, 7);
+      const r = rubs(this), mes = this.hoje().slice(0, 7);
       return {
-        lista: this.db.todos('lancFolha').map((l) => ({ ...l, nomeCol: this.col(l.col).nome, verba: r.find((x) => x.id === l.rubrica), ativo: !l.ate || l.ate >= mes })).sort((a, b) => b.ativo - a.ativo || a.nomeCol.localeCompare(b.nomeCol)),
-        rubricas: r.filter((x) => !x.sistema || MANUAIS.includes(x.id)), cols: this.db.todos('colaboradores').filter((c) => c.ativo).map((c) => ({ id: c.id, nome: c.nome })).sort((a, b) => a.nome.localeCompare(b.nome)),
+        lista: this.db.todos('lancFolha').map((l) => ({ ...l, nomeCol: this.col(l.col).nome, verba: r.find((x) => x.id === l.rubrica), conta: l.usaFormula ? mostrar(l.formula || r.find((x) => x.id === l.rubrica)?.formula, r) : null, ativo: !l.ate || l.ate >= mes })).sort((a, b) => b.ativo - a.ativo || a.nomeCol.localeCompare(b.nomeCol)),
+        verbas: r.map(({ id, codigo, nome }) => ({ id, codigo, nome })), rubricas: r.filter(lancavel).map((x) => ({ ...x, formula: x.formula && mostrar(x.formula, r) })), cols: this.db.todos('colaboradores').filter((c) => c.ativo).map((c) => ({ id: c.id, nome: c.nome })).sort((a, b) => a.nome.localeCompare(b.nome)),
       };
     }),
-    lancarFolha: M(function (u, { col, rubrica, valor, de, parcelas, obs }) {
-      const c = this.col(col), r = [...RUBRICAS, ...rubs(this)].find((x) => x.id === rubrica);
-      exigir(r && (!r.sistema || MANUAIS.includes(rubrica)), 'Escolha a verba.');
-      exigir(cent(valor, 'Valor') > 0, 'Informe o valor.');
+    lancarFolha: M(function (u, { col, rubrica, valor, formula, usaFormula, de, parcelas, obs }) {
+      const c = this.col(col), vs = rubs(this), r = vs.find((x) => x.id === rubrica);
+      exigir(r && lancavel(r), 'Escolha a verba.');
+      let f = null;
+      if (usaFormula) { f = lerFormula(vs, r, formula || mostrar(r.formula, vs)); if (f === r.formula) f = null; } else exigir(cent(valor, 'Valor') > 0, 'Informe o valor.');
       exigir(mesValido(de) && !mensalFechada(this, c, de), 'Escolha um mês com a folha aberta.');
       exigir(Number.isInteger(parcelas) && parcelas >= 0 && parcelas <= 120, 'Parcelas: use 0 para fixo ou até 120.');
-      this.db.por('lancFolha', { id: this.id('v'), col, rubrica, valor, de, ate: parcelas ? somaMeses(`${de}-01`, parcelas - 1).slice(0, 7) : null, obs: texto(obs, 120) });
+      this.db.por('lancFolha', { id: this.id('v'), col, rubrica, ...(usaFormula ? { usaFormula: true, formula: f } : { valor }), de, ate: parcelas ? somaMeses(`${de}-01`, parcelas - 1).slice(0, 7) : null, obs: texto(obs, 120) });
       this.auditar(u, 'Lançou na folha', `${c.nome}: ${r.nome}`);
     }),
     encerrarLancamento: M(function (u, { id }) {
@@ -203,7 +239,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
       this.auditar(u, 'Encerrou lançamento', `${this.col(l.col).nome}: ${l.rubrica}`);
     }),
     tabelas: L(function (u) {
-      return { hoje: this.hoje(), vigente: tab(this, this.hoje()), versoes: [...TABELAS, ...this.db.todos('tabelas')].map(({ id, nome }) => ({ id, nome })), rubricas: [...RUBRICAS, ...rubs(this)] };
+      return { hoje: this.hoje(), vigente: tab(this, this.hoje()), versoes: [...TABELAS, ...this.db.todos('tabelas')].map(({ id, nome }) => ({ id, nome })), rubricas: rubs(this).length };
     }),
     salvarTabela: M(function (u, { de, nome, v }) {
       exigir(dataValida(de) && de.endsWith('-01'), 'As tabelas começam no primeiro dia de um mês.');
@@ -220,12 +256,28 @@ export function acoesSuite({ L, M, exigir, texto }) {
       this.db.por('tabelas', { id: de, nome: texto(nome, 80), valores: o });
       this.auditar(u, 'Alterou tabelas da folha', `${nome}, a partir de ${br(de)}`);
     }),
-    criarRubrica: M(function (u, { nome, tipo, inc }) {
-      exigir(texto(nome).length >= 3 && ['P', 'D'].includes(tipo), 'Informe nome e tipo da verba.');
-      exigir(/^[irfv]*$/.test(inc || ''), 'Incidência inválida.');
-      const n = 900 + rubs(this).length;
-      this.db.por('rubricas', { id: String(n), nome: texto(nome, 60), tipo, inc: inc || '' });
-      this.auditar(u, 'Criou verba', nome);
+    // ---------- verbas ----------
+    verbas: L(function () {
+      const vs = rubs(this), mes = this.hoje().slice(0, 7), usos = this.db.todos('lancFolha').filter((l) => !l.ate || l.ate >= mes);
+      return { variaveis: VARIAVEIS, lista: vs.map((v) => ({ ...v, lancavel: lancavel(v), formula: v.formula && mostrar(v.formula, vs), usos: usos.filter((l) => l.rubrica === v.id).length })).sort((a, b) => +a.codigo - +b.codigo), cols: this.db.todos('colaboradores').filter((c) => c.ativo && c.salarios?.length).map((c) => ({ id: c.id, nome: c.nome })).sort((a, b) => a.nome.localeCompare(b.nome)) };
+    }),
+    salvarVerba: M(function (u, p) {
+      const { velha, v } = lerVerba(this, p);
+      let id = velha?.id;
+      if (!velha) id = String(Math.max(899, ...this.db.todos('rubricas').map((r) => +r.id)) + 1);
+      if (!velha?.sistema) this.db.por('rubricas', { id, nome: v.nome, tipo: v.tipo, inc: v.inc });
+      this.db.por('verbas', { id, codigo: v.codigo, formula: v.formula, todos: v.todos });
+      const vs = rubs(this);
+      this.auditar(u, velha ? 'Alterou verba' : 'Criou verba', `${v.codigo} ${v.nome}${v.formula ? `: ${mostrar(v.formula, vs)}${v.todos ? ', para todos' : ''}` : ''}`);
+      return { id };
+    }),
+    /** Calcula a verba na folha de uma pessoa, sem gravar nada. */
+    testarFormula: L(function (u, p) {
+      const { v } = lerVerba(this, p), c0 = this.col(p.col), hoje = this.hoje(), mes = hoje.slice(0, 7), c = pessoa(this, c0, fimDoMes(mes));
+      exigir(!c0.externo && c.salario, 'Escolha um colaborador com salário cadastrado.');
+      exigir(v.formula, 'Escreva a fórmula.');
+      const x = mensalDe(this, c, mes, { t: tab(this, fimDoMes(mes), this.empregador(c0)), r: this.ctx().regrasEm(fimDoMes(mes)), rubricas: [...rubs(this), v], lanc: [...lancamentos(this, c.id, mes).filter((l) => l.rubrica !== v.id), { rubrica: v.id, formula: v.formula }] }), i = x.itens.find((y) => y.cod === v.id);
+      return { mes, nome: c.nome, valor: i?.valor || 0, memo: i?.memo || '', erro: x.erros?.[0] || null, liquido: x.liquido };
     }),
     // ---------- férias e rescisão ----------
     controleFerias: L(function (u) {

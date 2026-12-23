@@ -3,6 +3,7 @@ import { abs, agoraEm, dataDe, dataValida, mesValido, somaDias, diaSemana, segun
 import { CAMPOS, LEGAIS, AFASTAMENTOS, vigencias, validarValores, feriadosNacionais } from './regras.js';
 import { planoDo, previsto, apurarPeriodo, extratoBanco, conferirSemana, mediaMensal, totais, inicioJanela } from './clt.js';
 import { sha256 } from './sha256.js';
+import { acoesImportar, chaveEscala } from './importar.js';
 import { acoesSuite, distancia } from './suite.js';
 import { acoesEstrutura, formaCiclo, lerRateio, prepararEstrutura, rateioDe } from './estrutura.js';
 import { ADMIN, EXIGE, PADRAO, acoesAcessos, cobre, limpar } from './acessos.js';
@@ -423,11 +424,11 @@ const ACOES = {
   }),
   escalaEquipe: L(function (u, { de }) {
     exigir(dataValida(de), 'Data inválida.');
-    const seg = segundaDe(de), c = this.ctx();
+    const seg = segundaDe(de), c = this.ctx(), chave = chaveEscala(this);
     return {
       de: seg, limite: Math.max(c.regrasEm(seg).limiteSemanal, c.regrasEm(somaDias(seg, 6)).limiteSemanal),
       linhas: this.equipe(u).map((col) => ({
-        ...this.resumoCol(col), proprio: col.id === u.id, dias: [...dias(seg, somaDias(seg, 6))].map((d) => { const f = this.planoFuturo(col, d); if (f.afastamento && !this.pode(u, 'aprovacoes.rh')) f.afastamento = 'afastamento'; return f; }),
+        ...this.resumoCol(col), chave: chave(col), proprio: col.id === u.id, dias: [...dias(seg, somaDias(seg, 6))].map((d) => { const f = this.planoFuturo(col, d); if (f.afastamento && !this.pode(u, 'aprovacoes.rh')) f.afastamento = 'afastamento'; return f; }),
         ...conferirSemana(col, seg, c, { feriados: c.feriados, afastamentos: c.afast.get(col.id) || [] }),
       })),
     };
@@ -598,7 +599,7 @@ const ACOES = {
   }),
 };
 
-Object.assign(ACOES, acoesSuite({ L, M, exigir, texto }), acoesAcessos({ L, M, exigir, texto }), acoesEstrutura({ L, M, exigir, texto }));
+Object.assign(ACOES, acoesSuite({ L, M, exigir, texto }), acoesAcessos({ L, M, exigir, texto }), acoesEstrutura({ L, M, exigir, texto }), acoesImportar({ L, M, exigir, texto, lerTurno }));
 export const NOMES_ACOES = Object.keys(ACOES);
 
 function lerTurno({ s, e, bs, be }) {

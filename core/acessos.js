@@ -18,9 +18,9 @@ export const MODULOS = [
   { id: 'ponto', nome: 'Ponto', telas: [
     ['equipe', 'Equipe agora'],
     ['aprovacoes', 'Aprovações', [['ponto', 'Decidir ajustes e folgas'], ['rh', 'Ver e decidir atestados, licenças e férias']]],
-    ['escalas', 'Escalas', [['editar', 'Alterar escala'], ['passado', 'Alterar dias passados']]],
+    ['escalas', 'Escalas', [['editar', 'Alterar escala'], ['importar', 'Cadastrar em lote e importar'], ['passado', 'Alterar dias passados']]],
     ['saldos', 'Saldos do mês'], ['alertas', 'Alertas da CLT'],
-    ['jornadas', 'Jornadas', [['criar', 'Criar jornada']], { empresa: true }],
+    ['jornadas', 'Jornadas', [['criar', 'Criar e importar jornadas']], { empresa: true }],
     ['locais', 'Locais de trabalho', [['editar', 'Adicionar e remover']], { empresa: true }],
     ['regras', 'Regras e feriados', [['editar', 'Mudar regras e feriados'], ['empresa', 'Mudar dados gerais']], { empresa: true }],
     ['fechamento', 'Fechamento', [['fechar', 'Fechar o mês'], ['reabrir', 'Reabrir o mês'], ['exportar', 'Baixar planilha']], { empresa: true }]] },
@@ -29,7 +29,8 @@ export const MODULOS = [
     ['contratos', 'Contratos e salários', [['editar', 'Mudar contrato e salário'], ['reajustar', 'Reajuste coletivo']], { empresa: true }],
     ['lancamentos', 'Lançamentos', [['lancar', 'Lançar valor'], ['encerrar', 'Encerrar lançamento']], { empresa: true }],
     ['rescisao', 'Rescisão', [['efetivar', 'Efetivar desligamento']], { empresa: true }],
-    ['tabelas', 'Tabelas e encargos', [['editar', 'Mudar tabelas'], ['verba', 'Criar verba']], { empresa: true }]] },
+    ['tabelas', 'Tabelas e encargos', [['editar', 'Mudar tabelas']], { empresa: true }],
+    ['verbas', 'Verbas', [['editar', 'Criar, mudar código e fórmula']], { empresa: true }]] },
   { id: 'admin', nome: 'Administração', telas: [
     ['acessos', 'Acessos', [['editar', 'Cadastrar usuários e mudar acessos'], ['perfis', 'Criar e editar perfis'], ['senha', 'Gerar senha e encerrar sessões']], { empresa: true }],
     ['auditoria', 'Auditoria', [], { empresa: true }]] },
@@ -49,10 +50,11 @@ const NIVEL = { proprio: 0, equipe: 1, empresa: 2 };
 export function limpar({ escopo, perms }, externo = false) {
   const e = externo ? 'empresa' : Object.hasOwn(ESCOPOS, escopo) ? escopo : 'proprio', tem = new Set(Array.isArray(perms) ? perms : []);
   if (!externo) for (const p of FIXAS) tem.add(p);
+  if (tem.has('tabelas.verba')) { tem.add('verbas'); tem.add('verbas.editar'); } // nome antigo da permissão
   return { escopo: e, perms: TODAS.filter((p) => { const c = CATALOGO.get(p); return tem.has(p) && (!c.tela || tem.has(c.tela)) && (c.meu ? !externo : e !== 'proprio' && (e === 'empresa' || !c.empresa)); }) };
 }
 
-const GESTOR = ['painel', 'ferias', 'organograma', 'equipe', 'aprovacoes', 'aprovacoes.ponto', 'escalas', 'escalas.editar', 'saldos', 'alertas'];
+const GESTOR = ['painel', 'ferias', 'organograma', 'equipe', 'aprovacoes', 'aprovacoes.ponto', 'escalas', 'escalas.editar', 'escalas.importar', 'saldos', 'alertas'];
 export const ADMIN = 'admin';
 export const PADRAO = [
   { id: 'colaborador', nome: 'Colaborador', descricao: 'Registra o ponto e vê só os próprios dados.', escopo: 'proprio', perms: MEU },
@@ -72,14 +74,14 @@ export const EXIGE = {
   painel: ['painel'], colaboradores: ['colaboradores'], salvarColaborador: ['colaboradores.editar'], lancarBanco: ['colaboradores.banco'],
   controleFerias: ['ferias'], simularFerias: ['ferias.pagar'], pagarFerias: ['ferias.pagar'], publicacoes: ['publicacoes'], publicar: ['publicacoes.publicar'],
   estrutura: ['organograma', 'areas'], moverUnidade: ['organograma.editar', 'areas.editar'], moverPessoa: ['organograma.editar'], salvarUnidade: ['areas.editar'], excluirUnidade: ['areas.editar'], centros: ['centros'], salvarCentro: ['centros.editar'],
-  equipe: ['equipe'], fila: ['aprovacoes'], decidir: ['aprovacoes.ponto', 'aprovacoes.rh'], escalaEquipe: ['escalas'], trocar: ['escalas.editar'], saldos: ['saldos'], alertas: ['alertas'],
+  equipe: ['equipe'], fila: ['aprovacoes'], decidir: ['aprovacoes.ponto', 'aprovacoes.rh'], escalaEquipe: ['escalas'], trocar: ['escalas.editar'], conferirEscalas: ['escalas.importar'], importarEscalas: ['escalas.importar'], exportarEscala: ['escalas.importar'], conferirJornadas: ['jornadas.criar'], importarJornadas: ['jornadas.criar'], saldos: ['saldos'], alertas: ['alertas'],
   jornadas: ['jornadas'], criarJornada: ['jornadas.criar'], locais: ['locais'], salvarLocal: ['locais.editar'], removerLocal: ['locais.editar'],
   regras: ['regras'], salvarRegras: ['regras.editar'], removerRegras: ['regras.editar'], salvarFeriado: ['regras.editar'], salvarEmpresa: ['regras.empresa'],
   fechamento: ['fechamento'], fecharMes: ['fechamento.fechar'], reabrirMes: ['fechamento.reabrir'],
   empresas: ['empresas'], salvarEmpresaGrupo: ['empresas.editar'], resumoFolhas: ['folha'],
   folha: ['folha'], fecharFolha: ['folha.fechar'], reabrirFolha: ['folha.reabrir'], contratos: ['contratos'], salvarContrato: ['contratos.editar'], reajustar: ['contratos.reajustar'],
   lancamentosFolha: ['lancamentos'], lancarFolha: ['lancamentos.lancar'], encerrarLancamento: ['lancamentos.encerrar'],
-  opcoesRescisao: ['rescisao'], simularRescisao: ['rescisao'], efetivarRescisao: ['rescisao.efetivar'], tabelas: ['tabelas'], salvarTabela: ['tabelas.editar'], criarRubrica: ['tabelas.verba'],
+  opcoesRescisao: ['rescisao'], simularRescisao: ['rescisao'], efetivarRescisao: ['rescisao.efetivar'], tabelas: ['tabelas'], salvarTabela: ['tabelas.editar'], verbas: ['verbas'], testarFormula: ['verbas'], salvarVerba: ['verbas.editar'],
   auditoria: ['auditoria'], acessos: ['acessos'], salvarAcesso: ['acessos.editar'], salvarPerfil: ['acessos.perfis'], excluirPerfil: ['acessos.perfis'],
   // atendidas pelo server.js
   novaSenha: ['acessos.senha'], encerrarSessoes: ['acessos.senha'],

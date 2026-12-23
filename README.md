@@ -72,6 +72,26 @@ Ninguém muda o próprio acesso, concede mais do que tem ou deixa a empresa sem 
 - **Pessoas:** indicadores, colaboradores, dependentes (IRRF, salário-família e benefícios, com pedido pelo próprio colaborador), controle de férias, comunicados e documentos com ciência.
 - **Administração:** acessos, perfis e auditoria.
 
+## Jornadas e escalas por planilha
+
+Em **Jornadas** e **Escalas**, o botão **Importar** aceita `.xlsx`, `.csv` ou células coladas do Excel. Baixe o modelo na própria janela. Nada é gravado antes da conferência, e uma linha com erro impede a gravação inteira.
+
+- **Jornadas:** uma linha por dia ou faixa (`seg a sex`, `sab`, `12x36`), com entrada, intervalo e saída, ou `DSR`/`Folga` na coluna Tipo.
+- **Escalas:** matrícula ou e-mail, data e horários; ou só o nome da jornada, que passa a valer a partir da data. A escala da semana pode ser baixada, editada e reenviada: linhas iguais não mudam nada.
+- **Cadastrar escala:** o mesmo turno para várias pessoas e um período, por dia da semana ou ciclo (5x2, 4x2, 5x1).
+
+## Verbas e fórmulas
+
+Em **Folha > Verbas**, cada verba tem um código próprio, inclusive as do sistema. Uma fórmula calcula o valor a partir de outras: com o salário no código 5, a pensão de 30% é `V5 * 30%`.
+
+- **Escrita:** `V5` ou `verba 5`, `+ - * / ( )`, porcentagem, `min`, `max`, `arredondar`, `se(V5 > 3000; 100; 50)` e bases como `PROVENTOS`, `INSS` e `BASE_IRRF`. Exemplo sobre o líquido: `30% de (PROVENTOS - INSS - IRRF)`.
+- **Ambiguidade:** `V5 - 30%` é recusado, porque pode ser 30% do valor ou o valor menos 30%. A tela oferece as duas contas.
+- **Quem recebe:** só quem tem lançamento da verba (com fórmula própria, se precisar) ou todos.
+- **Onde vale:** folha mensal e rescisão, em que o saldo de salário conta como a verba do salário. Adiantamento, férias e 13º não usam fórmulas.
+- Uma fórmula com erro impede fechar a folha. Mudar um código não quebra as fórmulas, e folhas fechadas não mudam.
+
+O analisador fica em `core/formula.js` e não executa código.
+
 ## Folha
 
 - Cálculo em `core/folha.js` (funções puras, em centavos); fluxos em `core/suite.js`; telas em `web/src/telas/folha.jsx`.

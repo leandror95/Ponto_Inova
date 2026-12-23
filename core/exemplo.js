@@ -122,9 +122,12 @@ export function dadosExemplo(ms = Date.now()) {
   db.por('fechamentos', { id: m0, em: abs(somaDias(fimDoMes(m0), 4), 600), por: rh.nome, motivo: '', linhas: sv.chamar('c3', 'fechamento', { mes: m0 }).linhas });
 
   const rhf = (acao, p) => sv.chamar('c3', acao, p);
+  // Códigos do cliente e pensão calculada: 30% da verba 5 (salário).
+  rhf('salvarVerba', { id: '001', codigo: '5' });
+  rhf('salvarVerba', { id: '131', codigo: '131', formula: 'V5 * 30%' });
   const L = (col, rubrica, valor, parcelas, obs = '') => rhf('lancarFolha', { col, rubrica, valor, de: m0, parcelas, obs });
   for (const c of ['c1', 'c2', 'c3', 'c11']) L(c, '122', 18900, 0);
-  L('c6', '130', 24500, 24, 'Consignado'); L('c4', '131', 32000, 0); L('c5', '041', 15000, 0, 'Quebra de caixa');
+  L('c6', '130', 24500, 24, 'Consignado'); rhf('lancarFolha', { col: 'c4', rubrica: '131', usaFormula: true, de: m0, parcelas: 0 }); L('c5', '041', 15000, 0, 'Quebra de caixa');
   const fechar = (mes, tipo) => { for (const empresa of ['m1', 'm2']) rhf('fecharFolha', { mes, tipo, empresa }); };
   fechar(m0, 'adiantamento'); fechar(m0, 'mensal');
   const m1 = somaMeses(ini, 1).slice(0, 7);

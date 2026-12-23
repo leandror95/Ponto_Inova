@@ -71,8 +71,8 @@ export const Marcar = ({ children, className, ...p }) => <label className={cn('f
 /** Select do shadcn que funciona em formulários; '' vira '_' porque o Radix não aceita valor vazio. */
 export function Selecao({ n, dica, ops, value, defaultValue, onChange, className, rotulo, ...p }) {
   const c = (v) => (v === '' ? '_' : v);
-  const s = <Select {...p} {...(value !== undefined ? { value: c(value) } : { defaultValue: c(defaultValue ?? ops[0]?.[0] ?? '') })} onValueChange={(v) => onChange?.(v === '_' ? '' : v)}><SelectTrigger className="w-full" aria-label={rotulo || n}><SelectValue /></SelectTrigger><SelectContent>{ops.map(([v, t]) => <SelectItem key={v} value={c(v)} className="max-md:py-2.5">{t}</SelectItem>)}</SelectContent></Select>;
-  return n ? <div className={cn('grid content-start gap-1.5 text-sm font-medium', className)}><span aria-hidden>{n}</span>{s}{dica && <span className="font-normal text-muted-foreground">{dica}</span>}</div> : <div className={className}>{s}</div>;
+  const s = <Select {...p} {...(value !== undefined ? { value: c(value) } : { defaultValue: c(defaultValue ?? ops[0]?.[0] ?? '') })} onValueChange={(v) => onChange?.(v === '_' ? '' : v)}><SelectTrigger className="w-full min-w-0 [&>span]:truncate" aria-label={rotulo || n}><SelectValue /></SelectTrigger><SelectContent>{ops.map(([v, t]) => <SelectItem key={v} value={c(v)} className="max-md:py-2.5">{t}</SelectItem>)}</SelectContent></Select>;
+  return n ? <div className={cn('grid min-w-0 content-start gap-1.5 text-sm font-medium', className)}><span aria-hidden>{n}</span>{s}{dica && <span className="font-normal text-muted-foreground">{dica}</span>}</div> : <div className={className}>{s}</div>;
 }
 export const Grade = ({ children, className }) => <div className={cn('grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-4', className)}>{children}</div>;
 export function Formulario({ enviar, botao, perigo, solto, children, className, extra, somenteLeitura, fixo }) {
