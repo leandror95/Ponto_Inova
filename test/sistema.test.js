@@ -100,7 +100,7 @@ test('servidor: login, troca de senha, sessão e imutabilidade', async (t) => {
   const rh = await api('entrar', { email: 'renata@aurora.exemplo', senha: 'senha-do-rh' });
   const c = await api('salvarColaborador', { nome: 'Nova Pessoa', email: 'nova@aurora.exemplo', papel: 'colaborador', regime: 'banco', admissao: '2026-12-01', jornada: 'j1' }, rh.ck);
   assert.equal(c.st, 200); assert.ok(c.b.senha.length >= 12);
-  assert.equal((await fetch(`${url}/`)).status, (await import('node:fs')).existsSync('public/index.html') ? 200 : 404);
+  assert.equal((await fetch(`${url}/`)).status, (await import('node:fs')).existsSync('dist/app/index.html') ? 200 : 404);
   assert.equal((await fetch(`${url}/core/../server.js`)).status, 404);
   for (let i = 0; i < 8; i++) await api('entrar', { email: 'x@y.z', senha: 'a' });
   assert.equal((await api('entrar', { email: 'x@y.z', senha: 'a' })).st, 429);

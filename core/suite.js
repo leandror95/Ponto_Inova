@@ -192,7 +192,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
     salvarTabela: M(function (u, { de, nome, v }) {
       this.so(u, 'rh');
       exigir(dataValida(de) && de.endsWith('-01'), 'As tabelas começam no primeiro dia de um mês.');
-      exigir(!this.db.todos('folhas').some((f) => f.mes >= de.slice(0, 7)), 'Esta data alcança folhas já fechadas.');
+      exigir(!this.db.todos('folhas').some((f) => f.tipo !== 'ferias' && f.mes >= de.slice(0, 7)), 'Esta data alcança folhas já fechadas.');
       exigir(texto(nome).length >= 3, 'Dê um nome a esta versão.');
       const cresce = (l) => l.every((x, i) => !i || x[0] == null || x[0] > l[i - 1][0]);
       exigir(Array.isArray(v?.inss) && v.inss.length === 4 && v.inss.every((x) => Number.isInteger(x[0]) && x[0] > 0 && Number.isInteger(x[1]) && x[1] >= 0 && x[1] <= 5000) && cresce(v.inss), 'Confira as faixas do INSS: os limites precisam ser crescentes.');

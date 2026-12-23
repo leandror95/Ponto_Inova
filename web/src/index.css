@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+/* Segue o sistema até a pessoa escolher um tema. */
+@custom-variant dark {
+  &:is(.dark *) { @slot; }
+  @media (prefers-color-scheme: dark) { &:not(.light *) { @slot; } }
+}
+@font-face { font-family: Archivo; src: url(./fonts/archivo.woff2) format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+  --radius: .75rem;
+  --background: light-dark(#f4f5f9, #0c0e18);
+  --foreground: light-dark(#14172b, #eceefa);
+  --card: light-dark(#ffffff, #151827);
+  --card-foreground: light-dark(#14172b, #eceefa);
+  --popover: light-dark(#ffffff, #1a1e30);
+  --popover-foreground: light-dark(#14172b, #eceefa);
+  --primary: light-dark(#2b3df0, #8592ff);
+  --primary-foreground: light-dark(#ffffff, #0c0e24);
+  --secondary: light-dark(#eceef6, #222740);
+  --secondary-foreground: light-dark(#14172b, #eceefa);
+  --muted: light-dark(#eceef6, #20243a);
+  --muted-foreground: light-dark(#5b6079, #a3a9c6);
+  --accent: light-dark(#eceef6, #252a45);
+  --accent-foreground: light-dark(#14172b, #eceefa);
+  --destructive: light-dark(#c8243d, #ff7d8d);
+  --border: light-dark(#e3e5ef, #262b43);
+  --input: light-dark(#cfd3e2, #3a4060);
+  --ring: light-dark(#2b3df0, #8592ff);
+  --chart-1: light-dark(#2b3df0, #8592ff);
+  --chart-2: light-dark(#b98900, #e0ad1f);
+  --sidebar: light-dark(#f4f5f9, #0c0e18);
+  --sidebar-foreground: light-dark(#3d425c, #b9bed8);
+  --sidebar-primary: light-dark(#2b3df0, #8592ff);
+  --sidebar-primary-foreground: light-dark(#ffffff, #0c0e24);
+  --sidebar-accent: light-dark(#ffffff, #1b1f33);
+  --sidebar-accent-foreground: light-dark(#14172b, #eceefa);
+  --sidebar-border: light-dark(#e3e5ef, #262b43);
+  --sidebar-ring: light-dark(#2b3df0, #8592ff);
+  --sol: #ffd43d;
+  --sol-tinta: #221c02;
+  --ok: light-dark(#0f7a4f, #55d39a);
+  --atencao: light-dark(#8a5a00, #f0bd4a);
+}
+:root.light { color-scheme: light; }
+:root.dark { color-scheme: dark; }
+@theme inline {
+  --font-sans: Archivo, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px); --radius-md: calc(var(--radius) - 2px); --radius-lg: var(--radius); --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background); --color-foreground: var(--foreground); --color-card: var(--card); --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover); --color-popover-foreground: var(--popover-foreground); --color-primary: var(--primary); --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary); --color-secondary-foreground: var(--secondary-foreground); --color-muted: var(--muted); --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent); --color-accent-foreground: var(--accent-foreground); --color-destructive: var(--destructive); --color-border: var(--border); --color-input: var(--input); --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2);
+  --color-sidebar: var(--sidebar); --color-sidebar-foreground: var(--sidebar-foreground); --color-sidebar-primary: var(--sidebar-primary); --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent); --color-sidebar-accent-foreground: var(--sidebar-accent-foreground); --color-sidebar-border: var(--sidebar-border); --color-sidebar-ring: var(--sidebar-ring);
+  --color-sol: var(--sol); --color-sol-tinta: var(--sol-tinta); --color-ok: var(--ok); --color-atencao: var(--atencao);
+}
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background text-foreground antialiased; font-variant-numeric: tabular-nums; }
+  h1, h2, h3 { text-wrap: balance; }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+  @media print { [data-slot="sidebar"], .nao-imprime { display: none !important; } body { background: #fff; } details > p { display: none; } }
+}

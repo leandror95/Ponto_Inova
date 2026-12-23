@@ -2,9 +2,19 @@
 
 Suíte de RH com três apps no mesmo login e cadastro: **Ponto**, **Folha** e **Pessoas**. As regras da CLT e as tabelas da folha são parâmetros com data de vigência, editáveis pelo RH.
 
-Precisa só do Node.js 22.13 ou mais novo. Não há dependências para instalar.
+Interface em React com shadcn/ui, Tailwind e Vite. O servidor precisa só do Node.js 22.13 ou mais novo.
 
 ## Rodar
+
+Instale as dependências da interface e compile (uma vez, e de novo quando a interface mudar):
+
+```bash
+npm install
+```
+
+```bash
+npm run build
+```
 
 Demonstração com dados fictícios em http://localhost:3000 (os acessos aparecem no terminal):
 
@@ -25,7 +35,9 @@ ADMIN_EMAIL=rh@suaempresa.com.br EMPRESA="Sua Empresa" npm start
 | `ADMIN_EMAIL`, `ADMIN_SENHA`, `EMPRESA`, `FUSO` | | Usadas só na criação do banco |
 | `COOKIE_SECURE` | | Use `1` em produção, atrás de um proxy com HTTPS |
 
-Testes: `npm test`. Demonstração estática em `dist/`: `npm run build:demo`.
+Testes: `npm test`. Demonstração estática em `dist/demo`: `npm run build:demo`.
+
+Para mexer na interface, deixe o servidor na porta 3000 e rode `npm run dev` em outro terminal. As telas ficam em `web/src/telas`, e os componentes do shadcn em `web/src/components/ui`.
 
 ## O que cada perfil faz
 
@@ -43,7 +55,7 @@ Ninguém aprova o próprio pedido. Só o RH vê salários; cada pessoa vê os pr
 
 ## Folha
 
-- Cálculo em `core/folha.js` (funções puras, em centavos); fluxos em `core/suite.js`; telas em `public/suite.js`.
+- Cálculo em `core/folha.js` (funções puras, em centavos); fluxos em `core/suite.js`; telas em `web/src/telas/folha.jsx`.
 - A folha mensal só fecha com o ponto do mês fechado. Com a folha fechada, o ponto não reabre.
 - Tabelas de 2026 já cadastradas. **Cadastre as de 2027 em Tabelas e encargos** quando forem publicadas; o sistema avisa enquanto faltarem.
 - As guias são para conferência. O recolhimento oficial depende do eSocial, da DCTFWeb e do FGTS Digital, que não estão integrados.

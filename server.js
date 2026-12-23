@@ -118,11 +118,11 @@ export function criarServidor(db, { seguro = process.env.COOKIE_SECURE === '1' }
         res.setHeader('Content-Type', 'application/json');
         return res.end(JSON.stringify(r ?? null));
       }
-      const m = /^\/(?:(core)\/)?((?:fonts\/)?[\w-]+\.(?:js|css|woff2|svg|html))$/.exec(caminho === '/' ? '/index.html' : caminho);
+      const m = /^\/((?:assets\/)?[\w-]+(?:\.[\w-]+)*\.(?:js|css|woff2|svg|html))$/.exec(caminho === '/' ? '/index.html' : caminho);
       if (!m) throw new Erro('Página não encontrada.', 404);
-      const dados = await readFile(join(RAIZ, m[1] ? 'core' : 'public', m[2])).catch(() => { throw new Erro('Página não encontrada.', 404); });
-      res.setHeader('Content-Type', TIPOS[extname(m[2])]);
-      res.setHeader('Cache-Control', 'no-cache');
+      const dados = await readFile(join(RAIZ, 'dist/app', m[1])).catch(() => { throw new Erro(m[1] === 'index.html' ? 'Interface não compilada. Rode npm install e npm run build.' : 'Página não encontrada.', 404); });
+      res.setHeader('Content-Type', TIPOS[extname(m[1])]);
+      res.setHeader('Cache-Control', m[1].startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache');
       res.end(dados);
     } catch (e) {
       if (!(e instanceof Erro)) console.error(e);
@@ -138,7 +138,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const novo = primeiroAcesso(db);
   const porta = +process.env.PORT || 3000;
   criarServidor(db).listen(porta, () => {
-    console.log(`Ponto no ar em http://localhost:${porta}`);
+    console.log(`Inova RH no ar em http://localhost:${porta}`);
     if (novo) console.log(`Primeiro acesso do RH: ${novo.email}  senha provisória: ${novo.senha}`);
   });
 }

@@ -118,6 +118,7 @@ test('mural respeita o público e a cerca virtual gera alerta sem bloquear', () 
 });
 test('tabela nova vale só a partir da data', () => {
   const s = novo(), v = structuredClone(TABELAS[0].valores);
+  s.db.por('folhas', { id: '2027-01|ferias|x', ref: 'x', mes: '2027-01', tipo: 'ferias', linhas: [], em: 0 }); // férias pagas antes não impedem a tabela nova
   s.chamar('c3', 'salvarTabela', { de: '2027-01-01', nome: 'Tabelas de 2027', v: { ...v, minimo: 174300 } });
   assert.equal(s.chamar('c3', 'tabelas').vigente.minimo, 162100);
   assert.throws(() => s.chamar('c3', 'salvarTabela', { de: '2026-10-01', nome: 'x teste', v }), /fechadas/);

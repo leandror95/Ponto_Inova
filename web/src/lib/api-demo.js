@@ -1,7 +1,7 @@
 // Versão da api.js para a demonstração: roda o mesmo serviço dentro do navegador.
-import { Servico } from './core/servico.js';
-import { Memoria } from './core/memoria.js';
-import { dadosExemplo } from './core/exemplo.js';
+import { Servico } from '#core/servico.js';
+import { Memoria } from '#core/memoria.js';
+import { dadosExemplo } from '#core/exemplo.js';
 
 export const demo = true;
 const CHAVE = 'inova-rh-demo-2';
