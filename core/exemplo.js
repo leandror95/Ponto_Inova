@@ -1,4 +1,5 @@
 // Dados fictícios para demonstração. Gera cerca de três meses até o minuto atual.
+import { limpar } from './acessos.js';
 import { abs, dias, somaDias, somaMeses, diaSemana, fimDoMes } from './datas.js';
 import { planoDo } from './clt.js';
 import { feriadosNacionais } from './regras.js';
@@ -52,6 +53,14 @@ export function dadosExemplo(ms = Date.now()) {
     email: `${nome.split(' ')[0].normalize('NFD').replace(/[^a-zA-Z]/g, '').toLowerCase()}@aurora.exemplo`,
   }));
 
+  // Perfis criados pela empresa, um usuário sem vínculo e um acesso personalizado.
+  const TELAS_PONTO = ['equipe', 'aprovacoes', 'aprovacoes.ponto', 'aprovacoes.rh', 'escalas', 'escalas.editar', 'escalas.passado', 'saldos', 'alertas', 'jornadas', 'jornadas.criar', 'locais', 'locais.editar', 'fechamento', 'fechamento.fechar', 'fechamento.exportar'];
+  const MEU = ['inicio', 'espelho', 'banco', 'pedidos', 'escala', 'holerites', 'mural'];
+  db.por('perfis', { id: 'pf1', nome: 'RH do ponto', descricao: 'Cuida do ponto e do cadastro, sem ver salários.', ...limpar({ escopo: 'empresa', perms: [...MEU, 'painel', 'colaboradores', 'colaboradores.editar', 'colaboradores.banco', 'ferias', 'publicacoes', 'publicacoes.publicar', ...TELAS_PONTO] }) });
+  db.por('perfis', { id: 'pf2', nome: 'Contador', descricao: 'Consulta o fechamento e a folha, sem alterar nada.', ...limpar({ escopo: 'empresa', perms: ['fechamento', 'fechamento.exportar', 'folha', 'folha.exportar', 'contratos', 'lancamentos', 'tabelas'] }) });
+  db.por('externos', { id: 'u1', nome: 'Paulo Siqueira', email: 'paulo@contabil.exemplo', cargo: 'Contador', papel: 'pf2', externo: true, ativo: true });
+  db.por('colaboradores', { ...db.um('colaboradores', 'c12'), acesso: limpar({ escopo: 'empresa', perms: [...MEU, 'publicacoes', 'publicacoes.publicar'] }) });
+
   const jornadas = new Map(db.todos('jornadas').map((j) => [j.id, j])), ctx = { jornadas, trocas: new Map() };
   const fer = new Set([0, 1].flatMap((a) => feriadosNacionais(+ini.slice(0, 4) + a)).map((f) => f.id));
   const util = (n) => { let d = hoje; while (n) { d = somaDias(d, -1); if (![0, 1, 6].includes(diaSemana(d)) && !fer.has(d)) n--; } return d; };
@@ -86,7 +95,7 @@ export function dadosExemplo(ms = Date.now()) {
     db.por('marcacoes', m);
   });
   db.por('seq', { id: 'nsr', n: lista.length });
-  db.por('seq', { id: 'f', n: 2 });
+  for (const [id, n] of [['f', 2], ['c', 12], ['j', 5], ['g', 1], ['u', 1], ['pf', 2]]) db.por('seq', { id, n }); // próximos códigos livres
   sv.v++;
 
   // Mês mais antigo já fechado; o anterior ao atual fica pronto para fechar.

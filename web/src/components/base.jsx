@@ -75,7 +75,7 @@ export function Selecao({ n, dica, ops, value, defaultValue, onChange, className
   return n ? <div className={cn('grid content-start gap-1.5 text-sm font-medium', className)}><span aria-hidden>{n}</span>{s}{dica && <span className="font-normal text-muted-foreground">{dica}</span>}</div> : <div className={className}>{s}</div>;
 }
 export const Grade = ({ children, className }) => <div className={cn('grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-4', className)}>{children}</div>;
-export function Formulario({ enviar, botao, perigo, solto, children, className, extra }) {
+export function Formulario({ enviar, botao, perigo, solto, children, className, extra, somenteLeitura, fixo }) {
   const { falhou, fechar } = useApp(), [erro, setErro] = useState(''), [indo, setIndo] = useState(false);
   async function submeter(ev) {
     ev.preventDefault(); ev.stopPropagation();
@@ -83,8 +83,9 @@ export function Formulario({ enviar, botao, perigo, solto, children, className, 
     setErro(''); setIndo(true);
     try { await enviar(f, fd, el); } catch (e) { if ([401, 428].includes(e.status) && !solto) falhou(e); setErro(e.message); if (e.status == null) console.error(e); } finally { setIndo(false); }
   }
+  if (somenteLeitura) return <fieldset disabled className={cn('grid min-w-0 gap-5 [&_input]:bg-secondary/50 [&_input]:opacity-100!', className)}>{children}</fieldset>;
   return <form onSubmit={submeter} className={cn('grid gap-5', className)}>{children}{erro && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm font-medium text-destructive">{erro}</p>}
-    <div className="flex flex-wrap items-center gap-2 max-sm:[&>button]:flex-1"><Button type="submit" variant={perigo ? 'destructive' : 'default'} disabled={indo}>{indo && <Loader2 className="animate-spin" />}{botao}</Button>{!solto && <Button type="button" variant="ghost" onClick={fechar}>Voltar</Button>}{extra}</div></form>;
+    <div className={cn('flex flex-wrap items-center gap-2 max-sm:[&>button]:flex-1', fixo && 'sticky bottom-4 z-10 rounded-2xl border bg-card/95 p-3 shadow-lg backdrop-blur max-md:bottom-20')}><Button type="submit" variant={perigo ? 'destructive' : 'default'} disabled={indo}>{indo && <Loader2 className="animate-spin" />}{botao}</Button>{!solto && <Button type="button" variant="ghost" onClick={fechar}>Voltar</Button>}{extra}</div></form>;
 }
 export function useConfirmar() {
   const { abrir } = useApp();
@@ -95,6 +96,9 @@ export function Acao({ fn, children, ...p }) {
   const { falhou } = useApp(), [indo, setIndo] = useState(false);
   return <Button type="button" {...p} disabled={indo || p.disabled} onClick={async () => { setIndo(true); try { await fn(); } catch (e) { falhou(e); } finally { setIndo(false); } }}>{indo && <Loader2 className="animate-spin" />}{children}</Button>;
 }
+/** Senha provisória, mostrada uma única vez. */
+export const Senha = ({ s }) => { const { fechar } = useApp(); return <div className="grid gap-4"><code className="rounded-xl bg-secondary p-5 text-center font-sans text-2xl font-semibold break-all select-all">{s}</code><Button onClick={fechar}>Pronto</Button></div>; };
+export const TX_SENHA = { texto: 'Entregue esta senha à pessoa. Ela aparece só agora e precisa ser trocada no primeiro acesso.' };
 export const Liga = (p) => <Acao variant="link" size="sm" className="-my-1 px-1 max-md:px-1" {...p} />;
 
 // ---------- visualizações ----------

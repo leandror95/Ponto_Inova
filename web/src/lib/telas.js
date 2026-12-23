@@ -1,9 +1,15 @@
-import { AlarmClock, BarChart3, BellRing, BookOpen, CalendarDays, CalendarRange, CircleUser, ClipboardCheck, Clock, FileText, Files, HandCoins, Hourglass, Inbox, LayoutDashboard, ListChecks, LogOut, MapPin, Megaphone, Palmtree, Percent, ReceiptText, ScrollText, Settings2, ShieldAlert, Users, Wallet } from 'lucide-react';
-export const APPS = [
-  { id: 'meu', nome: 'Meu espaço', icone: CircleUser, telas: [['inicio', 'Hoje', Clock], ['espelho', 'Espelho', FileText], ['banco', 'Banco de horas', Hourglass], ['pedidos', 'Solicitações', Inbox], ['escala', 'Minha escala', CalendarDays], ['holerites', 'Holerites', ReceiptText], ['mural', 'Mural', Megaphone]] },
-  { id: 'pessoas', nome: 'Pessoas', icone: Users, telas: [['painel', 'Visão geral', LayoutDashboard, 'gestor rh'], ['colaboradores', 'Colaboradores', Users, 'rh'], ['ferias', 'Férias', Palmtree, 'gestor rh'], ['publicacoes', 'Comunicados', Files, 'rh'], ['auditoria', 'Auditoria', ScrollText, 'rh']] },
-  { id: 'ponto', nome: 'Ponto', icone: AlarmClock, telas: [['equipe', 'Equipe agora', BellRing, 'gestor rh'], ['aprovacoes', 'Aprovações', ClipboardCheck, 'gestor rh'], ['escalas', 'Escalas', CalendarRange, 'gestor rh'], ['saldos', 'Saldos do mês', BarChart3, 'gestor rh'], ['alertas', 'Alertas da CLT', ShieldAlert, 'gestor rh'], ['jornadas', 'Jornadas', BookOpen, 'rh'], ['locais', 'Locais de trabalho', MapPin, 'rh'], ['regras', 'Regras e feriados', Settings2, 'rh'], ['fechamento', 'Fechamento', ListChecks, 'rh']] },
-  { id: 'folha', nome: 'Folha', icone: Wallet, telas: [['folha', 'Folha do mês', Wallet, 'rh'], ['contratos', 'Contratos e salários', HandCoins, 'rh'], ['lancamentos', 'Lançamentos', ReceiptText, 'rh'], ['rescisao', 'Rescisão', LogOut, 'rh'], ['tabelas', 'Tabelas e encargos', Percent, 'rh']] },
-];
-export const appsDe = (papel) => APPS.map((a) => ({ ...a, telas: a.telas.filter((t) => !t[3] || t[3].split(' ').includes(papel)) })).filter((a) => a.telas.length);
-export const permitidas = (papel) => appsDe(papel).flatMap((a) => a.telas.map((t) => t[0]));
+// Menu montado a partir do catálogo de acessos (core/acessos.js); aqui só entram os ícones.
+import { AlarmClock, BarChart3, BellRing, BookOpen, CalendarDays, CalendarRange, CircleUser, ClipboardCheck, Clock, FileText, Files, HandCoins, Hourglass, Inbox, KeyRound, LayoutDashboard, ListChecks, LogOut, MapPin, Megaphone, Palmtree, Percent, ReceiptText, ScrollText, Settings2, ShieldAlert, ShieldCheck, Users, Wallet } from 'lucide-react';
+import { MODULOS } from '#core/acessos.js';
+
+const I = {
+  meu: CircleUser, pessoas: Users, ponto: AlarmClock, folha: Wallet, admin: ShieldCheck,
+  inicio: Clock, espelho: FileText, banco: Hourglass, pedidos: Inbox, escala: CalendarDays, holerites: ReceiptText, mural: Megaphone,
+  painel: LayoutDashboard, colaboradores: Users, ferias: Palmtree, publicacoes: Files, acessos: KeyRound, auditoria: ScrollText,
+  equipe: BellRing, aprovacoes: ClipboardCheck, escalas: CalendarRange, saldos: BarChart3, alertas: ShieldAlert, jornadas: BookOpen, locais: MapPin, regras: Settings2, fechamento: ListChecks,
+  contratos: HandCoins, lancamentos: ReceiptText, rescisao: LogOut, tabelas: Percent,
+};
+export const APPS = MODULOS.map((m) => ({ id: m.id, nome: m.nome, icone: I[m.id], telas: m.telas.map(([id, nome]) => [id, nome, I[id]]) }));
+export const appsDe = (perms) => APPS.map((a) => ({ ...a, telas: a.telas.filter((t) => perms.includes(t[0])) })).filter((a) => a.telas.length);
+/** Tela de abertura: gestão abre na Visão geral; os demais, na primeira tela liberada. */
+export const primeira = (perms) => (perms.includes('painel') ? 'painel' : appsDe(perms)[0]?.telas[0][0]);

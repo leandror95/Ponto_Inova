@@ -39,19 +39,26 @@ Testes: `npm test`. Demonstração estática em `dist/demo`: `npm run build:demo
 
 Para mexer na interface, deixe o servidor na porta 3000 e rode `npm run dev` em outro terminal. As telas ficam em `web/src/telas`, e os componentes do shadcn em `web/src/components/ui`.
 
-## O que cada perfil faz
+## Acessos
 
-- **Colaborador:** registra o ponto e recebe comprovante; vê espelho, banco de horas e escala; pede ajuste, folga, férias, atestado e licença; confirma o espelho do mês.
-- **Gestor:** acompanha a equipe ao vivo, aprova ajustes e folgas do banco, monta escalas e recebe alertas. Não vê o motivo nem o anexo de atestados.
-- **RH:** tudo isso para toda a empresa, mais cadastro, jornadas, regras, feriados, lançamentos no banco, fechamento, CSV para a folha e auditoria.
+Em **Administração > Acessos**, quem tem permissão cadastra usuários e define o que cada um vê no menu e quais botões usa.
 
-Ninguém aprova o próprio pedido. Só o RH vê salários; cada pessoa vê os próprios holerites.
+- **Perfis prontos:** Colaborador (só os próprios dados), Gestor (a equipe) e RH (tudo). Os dois primeiros podem ser editados; o RH tem sempre acesso total.
+- **Perfis próprios:** crie quantos precisar, por exemplo um contador que só consulta a folha.
+- **Personalizado:** uma pessoa pode ter telas e botões diferentes do perfil dela.
+- **Usuário sem vínculo:** contador, sócio ou auditor. Tem login, mas não registra ponto nem entra na folha.
+- **Alcance:** os próprios dados, a equipe que gerencia ou a empresa inteira.
+
+O catálogo de telas, botões e a permissão exigida por cada ação da API ficam em `core/acessos.js`. O menu e os botões leem o mesmo arquivo, e o servidor confere a permissão a cada ação: esconder o botão não é a proteção. "Baixar planilha" é a exceção, porque os dados já estão na tela de quem pode consultá-la.
+
+Ninguém muda o próprio acesso, concede mais do que tem ou deixa a empresa sem uma pessoa com perfil RH. Ninguém aprova o próprio pedido. Motivo e anexo de atestado só aparecem para quem decide atestados. As mudanças ficam na auditoria, e as entradas no sistema ficam guardadas por 180 dias.
 
 ## Apps
 
 - **Ponto:** registro, espelho, banco de horas, escalas, aprovações, alertas da CLT, cerca virtual, jornadas, regras e fechamento.
 - **Folha:** folha mensal, adiantamento, 13º em duas parcelas, férias, rescisão com simulação, contratos e histórico de salário, reajuste coletivo, lançamentos parcelados, verbas próprias, tabelas por vigência, guias para conferência e CSV.
-- **Pessoas:** indicadores, colaboradores, controle de férias, comunicados e documentos com ciência, auditoria.
+- **Pessoas:** indicadores, colaboradores, controle de férias, comunicados e documentos com ciência.
+- **Administração:** acessos, perfis e auditoria.
 
 ## Folha
 

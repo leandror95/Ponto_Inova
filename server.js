@@ -6,6 +6,7 @@ import { join, extname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Sqlite } from './banco.js';
 import { Servico, Erro } from './core/servico.js';
+import { agoraEm } from './core/datas.js';
 
 const RAIZ = fileURLToPath(new URL('.', import.meta.url));
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
@@ -19,6 +20,10 @@ export function criarCredencial(db, col, senha, trocar) {
     .run(col, sal, scryptSync(senha, sal, 32).toString('hex'), trocar ? 1 : 0);
   db.sql.prepare('DELETE FROM sessoes WHERE col = ?').run(col);
 }
+const registrarEntrada = (db, col, ok) => {
+  db.sql.prepare('DELETE FROM entradas WHERE t < ?').run(Date.now() - 180 * 864e5);
+  db.sql.prepare('INSERT INTO entradas VALUES (?, ?, ?)').run(Date.now(), col, ok ? 1 : 0);
+};
 const senhaNova = () => randomBytes(9).toString('base64url');
 
 /** Primeiro uso: cria a empresa, uma jornada e o acesso do RH. */
@@ -64,9 +69,11 @@ export function criarServidor(db, { seguro = process.env.COOKIE_SECURE === '1' }
       const f = falhas.get(k) || { n: 0, ate: agora + 9e5 };
       if (f.n >= 8) throw new Erro('Muitas tentativas. Aguarde 15 minutos.', 429);
       falhas.set(k, { ...f, n: f.n + 1 }); // conta antes de conferir: tentativas paralelas também somam
-      const c = db.todos('colaboradores').find((x) => x.email === email && x.ativo);
+      const c = sv.contas().find((x) => x.email === email && x.ativo && !x.bloqueado);
       const cred = c && db.sql.prepare('SELECT * FROM credenciais WHERE col = ?').get(c.id);
-      if (!(await confere(cred, p.senha))) throw new Erro('E-mail ou senha incorretos.', 401);
+      const certa = await confere(cred, p.senha);
+      if (cred) registrarEntrada(db, c.id, certa);
+      if (!certa) throw new Erro('E-mail ou senha incorretos.', 401);
       falhas.delete(k);
       const t = randomBytes(32).toString('base64url');
       db.sql.prepare('DELETE FROM sessoes WHERE expira < ?').run(agora);
@@ -88,16 +95,26 @@ export function criarServidor(db, { seguro = process.env.COOKIE_SECURE === '1' }
     }
     if (s.cred.trocar) throw new Erro('Troque a senha provisória para continuar.', 428);
     if (acao === 'novaSenha') {
-      const u = db.um('colaboradores', s.col);
-      if (!u?.ativo || u.papel !== 'rh') throw new Erro('Seu perfil não tem acesso a esta função.', 403);
-      sv.col(p.id);
-      const senha = senhaNova();
-      criarCredencial(db, p.id, senha, true);
-      sv.auditar(u, 'Gerou nova senha', sv.col(p.id).nome);
+      const u = sv.autorizar(s.col, acao), c = sv.gerirConta(u, p.id), senha = senhaNova();
+      criarCredencial(db, c.id, senha, true);
+      sv.auditar(u, 'Gerou nova senha', c.nome);
       return { senha };
     }
+    if (acao === 'encerrarSessoes') {
+      const u = sv.autorizar(s.col, acao), c = sv.gerirConta(u, p.id);
+      db.sql.prepare('DELETE FROM sessoes WHERE col = ?').run(c.id);
+      sv.auditar(u, 'Encerrou sessões', c.nome);
+      return null;
+    }
     const r = sv.chamar(s.col, acao, p);
-    if (acao === 'salvarColaborador' && !p.id) {
+    if (acao === 'acessos') {
+      const fuso = sv.empresa().fuso, nomes = new Map(sv.contas().map((c) => [c.id, c.nome]));
+      const ult = new Map(db.sql.prepare('SELECT col, MAX(t) AS t FROM entradas WHERE ok = 1 GROUP BY col').all().map((x) => [x.col, agoraEm(fuso, x.t)]));
+      const ses = new Map(db.sql.prepare('SELECT col, COUNT(*) AS n FROM sessoes WHERE expira > ? GROUP BY col').all(Date.now()).map((x) => [x.col, x.n]));
+      r.usuarios = r.usuarios.map((c) => ({ ...c, ultimo: ult.get(c.id) || null, sessoes: ses.get(c.id) || 0 }));
+      r.entradas = db.sql.prepare('SELECT t, col, ok FROM entradas ORDER BY t DESC LIMIT 200').all().map((x) => ({ t: agoraEm(fuso, x.t), nome: nomes.get(x.col) || 'Conta removida', ok: !!x.ok }));
+    }
+    if (['salvarColaborador', 'salvarAcesso'].includes(acao) && !p.id) {
       const senha = senhaNova();
       criarCredencial(db, r.id, senha, true);
       return { ...r, senha };

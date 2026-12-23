@@ -17,7 +17,8 @@ export class Sqlite extends Memoria {
       CREATE TRIGGER IF NOT EXISTS imutavel_d BEFORE DELETE ON registros WHEN OLD.col IN ('marcacoes', 'auditoria')
         BEGIN SELECT RAISE(ABORT, 'registro imutável'); END;
       CREATE TABLE IF NOT EXISTS credenciais (col TEXT PRIMARY KEY, sal TEXT NOT NULL, hash TEXT NOT NULL, trocar INTEGER NOT NULL);
-      CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, col TEXT NOT NULL, expira INTEGER NOT NULL);`);
+      CREATE TABLE IF NOT EXISTS sessoes (token TEXT PRIMARY KEY, col TEXT NOT NULL, expira INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS entradas (t INTEGER NOT NULL, col TEXT NOT NULL, ok INTEGER NOT NULL);`);
     this.grava = this.sql.prepare('INSERT INTO registros (col, id, dado) VALUES (?, ?, ?) ON CONFLICT (col, id) DO UPDATE SET dado = excluded.dado');
     this.apaga = this.sql.prepare('DELETE FROM registros WHERE col = ? AND id = ?');
     for (const r of this.sql.prepare('SELECT col, dado FROM registros ORDER BY seq').all()) super.por(r.col, JSON.parse(r.dado));

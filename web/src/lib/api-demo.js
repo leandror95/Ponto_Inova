@@ -4,7 +4,7 @@ import { Memoria } from '#core/memoria.js';
 import { dadosExemplo } from '#core/exemplo.js';
 
 export const demo = true;
-const CHAVE = 'inova-rh-demo-2';
+const CHAVE = 'inova-rh-demo-3';
 let sv, versao = 0, usuario = 'c1';
 const hoje = () => new Date().toDateString();
 function criar(dados) { sv = new Servico(new Memoria(dados || dadosExemplo())); }

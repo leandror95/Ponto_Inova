@@ -26,7 +26,7 @@ test('marcar gera comprovante em cadeia, sem duplicar o mesmo envio', () => {
 test('ajuste aprovado corrige o dia e mantém a marcação original', () => {
   const s = novo(), dia = s.chamar('c1', 'inicio').incompletos[0], n = s.db.todos('marcacoes').length;
   const { id } = s.chamar('c1', 'solicitar', { tipo: 'ajuste', data: dia, incluir: ['17:00'], motivo: 'Esqueci a saída' });
-  assert.throws(() => s.chamar('c1', 'decidir', { id, ok: true }), /não pode decidir/);
+  assert.throws(() => s.chamar('c1', 'decidir', { id, ok: true }), /não tem acesso/);
   assert.throws(() => s.chamar('c2', 'decidir', { id, ok: false }), /Explique/);
   s.chamar('c2', 'decidir', { id, ok: true });
   assert.equal(s.dias(s.col('c1')).find((d) => d.data === dia).situacao, 'ok');
@@ -99,7 +99,7 @@ test('servidor: login, troca de senha, sessão e imutabilidade', async (t) => {
   assert.throws(() => db.sql.exec("DELETE FROM registros WHERE col = 'marcacoes'"), /imutável/);
   const rh = await api('entrar', { email: 'renata@aurora.exemplo', senha: 'senha-do-rh' });
   const c = await api('salvarColaborador', { nome: 'Nova Pessoa', email: 'nova@aurora.exemplo', papel: 'colaborador', regime: 'banco', admissao: '2026-12-01', jornada: 'j1' }, rh.ck);
-  assert.equal(c.st, 200); assert.ok(c.b.senha.length >= 12);
+  assert.equal(c.st, 200); assert.ok(c.b.senha.length >= 12); assert.equal(db.um('colaboradores', 'c1').nome, 'Ana Beatriz Lima');
   assert.equal((await fetch(`${url}/`)).status, (await import('node:fs')).existsSync('dist/app/index.html') ? 200 : 404);
   assert.equal((await fetch(`${url}/core/../server.js`)).status, 404);
   for (let i = 0; i < 8; i++) await api('entrar', { email: 'x@y.z', senha: 'a' });

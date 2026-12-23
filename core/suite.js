@@ -68,7 +68,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
   }
   const gravarFolha = (s, u, f) => s.db.por('folhas', { ...f, em: s.agora(), por: u.nome });
   const recibo = (s, f, l) => ({ ...l, id: `${f.id}#${l.col}`, folha: f.id, mes: f.mes, tipo: f.tipo, titulo: TIPOS[f.tipo], em: f.em, periodo: f.periodo || null, ciente: s.db.um('ciencias', `${f.id}#${l.col}`)?.t || null, empresa: s.empresa().nome, cnpj: s.empresa().cnpj, admissao: s.db.um('colaboradores', l.col)?.admissao });
-  const visivel = (p, u) => p.para === 'todos' || (p.para === 'setor' && p.alvo === u.setor) || (p.para === 'col' && p.alvo === u.id);
+  const visivel = (p, u) => u.externo ? false : p.para === 'todos' || (p.para === 'setor' && p.alvo === u.setor) || (p.para === 'col' && p.alvo === u.id);
   const hashPub = (p) => sha256(JSON.stringify([p.titulo, p.texto, p.anexo?.dados || '']));
   function reciboF(s, a, abono) {
     const c = contrato(s.col(a.col), a.de), n = diaNum(a.ate) - diaNum(a.de) + 1;
@@ -91,7 +91,6 @@ export function acoesSuite({ L, M, exigir, texto }) {
   return {
     // ================= Folha =================
     folha: L(function (u, { mes, tipo }) {
-      this.so(u, 'rh');
       exigir(mesValido(mes) && ['mensal', 'adiantamento', 'decimo1', 'decimo2'].includes(tipo), 'Folha inválida.');
       const m = chave(mes, tipo), f = this.db.um('folhas', `${m}|${tipo}`), pontoFechado = !!this.db.um('fechamentos', m);
       const c = f ? { linhas: f.linhas, semSalario: [], tabela: f.tabela } : calcular(this, m, tipo), z = (k) => c.linhas.reduce((n, l) => n + l[k], 0);
@@ -116,7 +115,6 @@ export function acoesSuite({ L, M, exigir, texto }) {
       this.auditar(u, 'Fechou folha', `${TIPOS[tipo]} ${f.mes}`);
     }),
     reabrirFolha: M(function (u, { mes, tipo, motivo }) {
-      this.so(u, 'rh');
       const f = this.db.um('folhas', `${chave(mes, tipo)}|${tipo}`);
       exigir(f, 'Esta folha não está fechada.');
       exigir(texto(motivo).length >= 5, 'Informe o motivo da reabertura.');
@@ -127,12 +125,10 @@ export function acoesSuite({ L, M, exigir, texto }) {
       this.auditar(u, 'Reabriu folha', `${TIPOS[tipo]} ${f.mes}: ${motivo}`);
     }),
     contratos: L(function (u) {
-      this.so(u, 'rh');
       const t = tab(this, this.hoje());
       return { minimo: t.minimo, setores: [...new Set(this.db.todos('colaboradores').filter((c) => c.ativo).map((c) => c.setor).filter(Boolean))].sort(), lista: this.db.todos('colaboradores').filter((c) => c.ativo).sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => { const k = contrato(c, this.hoje()); return { id: c.id, nome: c.nome, cargo: c.cargo, setor: c.setor, admissao: c.admissao, salario: k.salario, fixa: k.salario ? remuneracaoFixa(k, t) : 0, salarios: c.salarios || [], dependentes: c.dependentes || 0, filhos: c.filhos || 0, vt: c.vt || 0, adiantamento: !!c.adiantamento, periculosidade: !!c.periculosidade, insalubridade: c.insalubridade || 0, feriasGozadas: c.feriasGozadas || 0 }; }) };
     }),
     salvarContrato: M(function (u, p) {
-      this.so(u, 'rh');
       const c = this.col(p.id), atual = contrato(c, this.hoje()).salario, salario = cent(p.salario, 'Salário');
       exigir(salario > 0, 'Informe o salário.');
       let salarios = c.salarios || [];
@@ -148,7 +144,6 @@ export function acoesSuite({ L, M, exigir, texto }) {
       this.auditar(u, 'Alterou contrato', c.nome);
     }),
     reajustar: M(function (u, { pct, de, setor, motivo }) {
-      this.so(u, 'rh');
       exigir(Number.isInteger(pct) && pct > 0 && pct <= 10000, 'Informe o percentual do reajuste.');
       exigir(dataValida(de), 'Informe a data do reajuste.');
       exigir(!folhas(this, (f) => f.tipo === 'mensal' && f.mes >= de.slice(0, 7)).length, 'Esta data alcança folhas já fechadas.');
@@ -160,7 +155,6 @@ export function acoesSuite({ L, M, exigir, texto }) {
       return { n: l.length };
     }),
     lancamentosFolha: L(function (u) {
-      this.so(u, 'rh');
       const r = [...RUBRICAS, ...rubs(this)], mes = this.hoje().slice(0, 7);
       return {
         lista: this.db.todos('lancFolha').map((l) => ({ ...l, nomeCol: this.col(l.col).nome, verba: r.find((x) => x.id === l.rubrica), ativo: !l.ate || l.ate >= mes })).sort((a, b) => b.ativo - a.ativo || a.nomeCol.localeCompare(b.nomeCol)),
@@ -168,7 +162,6 @@ export function acoesSuite({ L, M, exigir, texto }) {
       };
     }),
     lancarFolha: M(function (u, { col, rubrica, valor, de, parcelas, obs }) {
-      this.so(u, 'rh');
       const c = this.col(col), r = [...RUBRICAS, ...rubs(this)].find((x) => x.id === rubrica);
       exigir(r && (!r.sistema || MANUAIS.includes(rubrica)), 'Escolha a verba.');
       exigir(cent(valor, 'Valor') > 0, 'Informe o valor.');
@@ -178,7 +171,6 @@ export function acoesSuite({ L, M, exigir, texto }) {
       this.auditar(u, 'Lançou na folha', `${c.nome}: ${r.nome}`);
     }),
     encerrarLancamento: M(function (u, { id }) {
-      this.so(u, 'rh');
       const l = this.db.um('lancFolha', id);
       exigir(l, 'Lançamento não encontrado.', 404);
       const usados = folhas(this, (f) => f.tipo === 'mensal' && f.mes >= l.de && (!l.ate || f.mes <= l.ate)).map((f) => f.mes).sort();
@@ -186,11 +178,9 @@ export function acoesSuite({ L, M, exigir, texto }) {
       this.auditar(u, 'Encerrou lançamento', `${this.col(l.col).nome}: ${l.rubrica}`);
     }),
     tabelas: L(function (u) {
-      this.so(u, 'rh');
       return { hoje: this.hoje(), vigente: tab(this, this.hoje()), versoes: [...TABELAS, ...this.db.todos('tabelas')].map(({ id, nome }) => ({ id, nome })), rubricas: [...RUBRICAS, ...rubs(this)] };
     }),
     salvarTabela: M(function (u, { de, nome, v }) {
-      this.so(u, 'rh');
       exigir(dataValida(de) && de.endsWith('-01'), 'As tabelas começam no primeiro dia de um mês.');
       exigir(!this.db.todos('folhas').some((f) => f.tipo !== 'ferias' && f.mes >= de.slice(0, 7)), 'Esta data alcança folhas já fechadas.');
       exigir(texto(nome).length >= 3, 'Dê um nome a esta versão.');
@@ -206,7 +196,6 @@ export function acoesSuite({ L, M, exigir, texto }) {
       this.auditar(u, 'Alterou tabelas da folha', `${nome}, a partir de ${br(de)}`);
     }),
     criarRubrica: M(function (u, { nome, tipo, inc }) {
-      this.so(u, 'rh');
       exigir(texto(nome).length >= 3 && ['P', 'D'].includes(tipo), 'Informe nome e tipo da verba.');
       exigir(/^[irfv]*$/.test(inc || ''), 'Incidência inválida.');
       const n = 900 + rubs(this).length;
@@ -215,7 +204,6 @@ export function acoesSuite({ L, M, exigir, texto }) {
     }),
     // ---------- férias e rescisão ----------
     controleFerias: L(function (u) {
-      this.so(u, 'gestor', 'rh');
       const hoje = this.hoje();
       const linhas = this.equipe(u).map((c) => {
         const ps = periodosFerias(c, gozados(this, c, hoje), hoje), ab = ps.filter((p) => p.completo && p.saldo > 0);
@@ -224,17 +212,15 @@ export function acoesSuite({ L, M, exigir, texto }) {
       const ids = new Set(linhas.map((l) => l.id));
       return {
         linhas, marcadas: this.db.todos('afastamentos').filter((a) => a.tipo === 'ferias' && ids.has(a.col) && a.ate >= somaDias(hoje, -30)).sort((a, b) => a.de.localeCompare(b.de))
-          .map((a) => ({ ...a, nome: this.col(a.col).nome, pagarAte: somaDias(a.de, -2), pago: this.db.todos('folhas').some((f) => f.ref === a.id) })), podePagar: u.papel === 'rh',
+          .map((a) => ({ ...a, nome: this.col(a.col).nome, pagarAte: somaDias(a.de, -2), pago: this.db.todos('folhas').some((f) => f.ref === a.id) })), podePagar: this.pode(u, 'ferias.pagar'),
       };
     }),
     simularFerias: L(function (u, { id, abono }) {
-      this.so(u, 'rh');
       const a = this.db.um('afastamentos', id);
       exigir(a?.tipo === 'ferias', 'Férias não encontradas.', 404);
       return reciboF(this, a, inteiro(abono || 0, 'Dias vendidos', 10));
     }),
     pagarFerias: M(function (u, { id, abono }) {
-      this.so(u, 'rh');
       const a = this.db.um('afastamentos', id), mes = a?.de.slice(0, 7);
       exigir(a?.tipo === 'ferias', 'Férias não encontradas.', 404);
       exigir(!this.db.todos('folhas').some((f) => f.ref === id), 'O recibo destas férias já foi gerado.');
@@ -245,20 +231,20 @@ export function acoesSuite({ L, M, exigir, texto }) {
       gravarFolha(this, u, { id: `${mes}|ferias|${id}`, ref: id, mes, tipo: 'ferias', periodo: [a.de, a.ate], linhas: [l], tabela: tab(this, a.de).de });
       this.auditar(u, 'Gerou recibo de férias', l.nome);
     }),
-    simularRescisao: L(function (u, p) { this.so(u, 'rh'); return calcRescisao(this, p); }),
+    simularRescisao: L(function (u, p) { return calcRescisao(this, p); }),
     efetivarRescisao: M(function (u, p) {
-      this.so(u, 'rh');
       const c = this.col(p.col);
       exigir(c.id !== u.id, 'Outra pessoa do RH precisa fazer o seu desligamento.', 403);
       exigir(c.ativo && !c.desligamento, 'Este colaborador já foi desligado.');
       exigir(p.data <= this.hoje(), 'Efetive a rescisão a partir do dia do desligamento. Até lá, use a simulação.');
       exigir(!this.db.um('folhas', `${p.data.slice(0, 7)}|mensal`), 'A folha deste mês já foi fechada.');
+      if (c.papel === 'rh') this.restaRh(c.id);
       const l = calcRescisao(this, p), mes = p.data.slice(0, 7);
       gravarFolha(this, u, { id: `${mes}|rescisao|${c.id}`, ref: c.id, mes, tipo: 'rescisao', linhas: [l], tabela: tab(this, p.data).de });
       this.db.por('colaboradores', { ...c, ativo: false, desligamento: p.data });
       this.auditar(u, 'Efetivou rescisão', `${c.nome}, ${MOTIVOS[p.motivo].nome}, ${br(p.data)}`);
     }),
-    opcoesRescisao: L(function (u) { this.so(u, 'rh'); return { motivos: Object.entries(MOTIVOS).map(([id, m]) => ({ id, nome: m.nome, aviso: m.aviso })), cols: this.equipe(u).filter((c) => c.salarios?.length).map((c) => ({ id: c.id, nome: c.nome })), feitas: folhas(this, (f) => f.tipo === 'rescisao').map((f) => recibo(this, f, f.linhas[0])) }; }),
+    opcoesRescisao: L(function (u) { return { motivos: Object.entries(MOTIVOS).map(([id, m]) => ({ id, nome: m.nome, aviso: m.aviso })), cols: this.equipe(u).filter((c) => c.salarios?.length).map((c) => ({ id: c.id, nome: c.nome })), feitas: folhas(this, (f) => f.tipo === 'rescisao').map((f) => recibo(this, f, f.linhas[0])) }; }),
     // ---------- holerites do colaborador ----------
     holerites: L(function (u) {
       return this.db.todos('folhas').flatMap((f) => f.linhas.filter((l) => l.col === u.id).map((l) => { const { encargos, custo, ...r } = recibo(this, f, l); return r; })).sort((a, b) => b.mes.localeCompare(a.mes) || b.em - a.em);
@@ -272,11 +258,10 @@ export function acoesSuite({ L, M, exigir, texto }) {
 
     // ================= Pessoas =================
     painel: L(function (u) {
-      this.so(u, 'gestor', 'rh');
       const hoje = this.hoje(), eq = this.equipe(u), mes = hoje.slice(0, 7), meses = [-5, -4, -3, -2, -1, 0].map((n) => somaMeses(`${mes}-01`, n).slice(0, 7));
       const hist = meses.map((m) => {
         const l = eq.map((c) => totais(this.dias(c).filter((d) => d.data.startsWith(m)))), z = (k) => l.reduce((n, x) => n + x[k], 0), prev = z('previsto');
-        const f = u.papel === 'rh' ? this.db.todos('folhas').filter((x) => x.mes === m) : [];
+        const f = this.pode(u, 'folha') ? this.db.todos('folhas').filter((x) => x.mes === m) : [];
         return { mes: m, extras: eq.reduce((n, c) => n + this.dias(c).filter((d) => d.data.startsWith(m) && d.fechado).reduce((a, d) => a + d.he50 + d.he100 + Math.max(0, d.banco), 0), 0), ausencia: prev ? z('faltaMin') / prev : 0, custo: f.some((x) => x.tipo === 'mensal') ? f.reduce((n, x) => n + x.linhas.reduce((a, l2) => a + l2.custo, 0), 0) : null, previsto: prev };
       }).filter((x) => x.previsto);
       const set = {};
@@ -298,7 +283,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
     }),
     anexoPub: L(function (u, { id }) {
       const p = this.db.um('publicacoes', id);
-      exigir(p?.anexo && (u.papel === 'rh' || visivel(p, u)), 'Arquivo não disponível.', 403);
+      exigir(p?.anexo && (this.pode(u, 'publicacoes') || visivel(p, u)), 'Arquivo não disponível.', 403);
       return p.anexo;
     }),
     cientePub: M(function (u, { id }) {
@@ -308,7 +293,6 @@ export function acoesSuite({ L, M, exigir, texto }) {
       if (p.exige) this.auditar(u, 'Deu ciência', p.titulo);
     }),
     publicacoes: L(function (u) {
-      this.so(u, 'rh');
       const eq = this.db.todos('colaboradores').filter((c) => c.ativo);
       return {
         setores: [...new Set(eq.map((c) => c.setor).filter(Boolean))].sort(), cols: eq.map((c) => ({ id: c.id, nome: c.nome })).sort((a, b) => a.nome.localeCompare(b.nome)),
@@ -316,7 +300,6 @@ export function acoesSuite({ L, M, exigir, texto }) {
       };
     }),
     publicar: M(function (u, p) {
-      this.so(u, 'rh');
       exigir(texto(p.titulo).length >= 3 && texto(p.texto, 4000).length >= 3, 'Escreva o título e o texto.');
       exigir(['todos', 'setor', 'col'].includes(p.para), 'Escolha quem recebe.');
       if (p.para === 'col') this.col(p.alvo);
@@ -330,15 +313,14 @@ export function acoesSuite({ L, M, exigir, texto }) {
       this.auditar(u, 'Publicou no mural', o.titulo);
     }),
     // ---------- cerca virtual ----------
-    locais: L(function (u) { this.so(u, 'rh'); return { ativo: this.empresa().local, lista: this.db.todos('locais') }; }),
+    locais: L(function (u) { return { ativo: this.empresa().local, lista: this.db.todos('locais') }; }),
     salvarLocal: M(function (u, { nome, lat, lon, raio }) {
-      this.so(u, 'rh');
       exigir(texto(nome).length >= 2, 'Dê um nome ao local.');
       exigir(typeof lat === 'number' && Math.abs(lat) <= 90 && typeof lon === 'number' && Math.abs(lon) <= 180, 'Informe latitude e longitude válidas.');
       exigir(Number.isInteger(raio) && raio >= 30 && raio <= 20000, 'O raio vai de 30 m a 20 km.');
       this.db.por('locais', { id: this.id('g'), nome: texto(nome, 80), lat, lon, raio });
       this.auditar(u, 'Criou local de trabalho', nome);
     }),
-    removerLocal: M(function (u, { id }) { this.so(u, 'rh'); const l = this.db.um('locais', id); exigir(l, 'Local não encontrado.', 404); this.db.tirar('locais', id); this.auditar(u, 'Removeu local de trabalho', l.nome); }),
+    removerLocal: M(function (u, { id }) { const l = this.db.um('locais', id); exigir(l, 'Local não encontrado.', 404); this.db.tirar('locais', id); this.auditar(u, 'Removeu local de trabalho', l.nome); }),
   };
 }

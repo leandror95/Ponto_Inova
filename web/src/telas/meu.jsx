@@ -47,8 +47,8 @@ export function FormAfastar({ tipo: ini }) {
     <Texto n="Observação" area name="motivo" />{!folga && tipo !== 'ferias' && <Texto n="Comprovante em PDF ou imagem, até 2 MB" type="file" name="anexo" accept="application/pdf,image/png,image/jpeg,image/webp" />}</Formulario>;
 }
 function usePedidos() {
-  const { abrir } = useApp();
-  return { ajustar: (d) => abrir('Ajustar ponto', <FormAjuste inicial={d} />, { texto: 'A marcação original nunca é apagada. O ajuste fica registrado ao lado dela, com o motivo.' }), afastar: (t = 'atestado') => abrir('Nova solicitação', <FormAfastar tipo={t} />) };
+  const { abrir, pode } = useApp();
+  return { pedir: pode('pedidos'), ajustar: (d) => abrir('Ajustar ponto', <FormAjuste inicial={d} />, { texto: 'A marcação original nunca é apagada. O ajuste fica registrado ao lado dela, com o motivo.' }), afastar: (t = 'atestado') => abrir('Nova solicitação', <FormAfastar tipo={t} />) };
 }
 
 // ---------- hoje ----------
@@ -64,7 +64,7 @@ function Anel({ feito, meta, rotulo, onClick }) {
     <button type="button" disabled={indo} onClick={async () => { setIndo(true); try { await onClick(); } finally { setIndo(false); } }} className="relative grid size-[78%] place-items-center content-center gap-2.5 rounded-full bg-sol px-7 text-center text-sol-tinta outline-none transition-transform hover:scale-[1.02] focus-visible:ring-4 focus-visible:ring-ring active:scale-[.97] disabled:opacity-70"><Fingerprint className="size-12" strokeWidth={1.6} aria-hidden /><span className="text-lg leading-tight font-semibold">{indo ? 'Registrando…' : rotulo}</span></button></div>;
 }
 export function Inicio() {
-  const { eu, abrir, ir, falhou, atualizar, agora } = useApp(), { ajustar, afastar } = usePedidos(), confirmar = useConfirmar();
+  const { eu, abrir, ir, falhou, atualizar, agora, pode } = useApp(), { pedir, ajustar, afastar } = usePedidos(), confirmar = useConfirmar();
   async function marcar(id) {
     const local = await new Promise((ok) => (eu.empresa.local && navigator.geolocation ? navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), () => ok(null), { timeout: 6000 }) : ok(null)));
     const c = await api('marcar', { cid: id, local });
@@ -84,7 +84,7 @@ export function Inicio() {
     const base = d ? diaNum(d.data) * DIA : 0, dom = d && [Math.min(trab ? p.s : base + 480, ms[0] ?? Infinity) - 60, Math.max(trab ? p.e : base + 1080, ms.at(-1) ?? 0, n % 2 ? x.agora : 0) + 60];
     const bater = async () => { const id = cid(), ult = ms.at(-1); try { if (ult != null && agora() - ult < 3) confirmar('Registrar de novo?', `Você já registrou às ${hora(ult)}. Um segundo registro muda a sequência de entrada e saída do dia.`, 'Registrar mesmo assim', () => marcar(id)); else await marcar(id); } catch (e) { falhou(e); } };
     return <><Topo titulo={`Olá, ${eu.nome.split(' ')[0]}`} texto={`${maiuscula(SEML[diaSemana(eu.hoje)])}, ${+eu.hoje.slice(8)} de ${MES[+eu.hoje.slice(5, 7) - 1]}`} />
-      {x.incompletos.map((dt) => <Aviso key={dt} tom="ruim" acao={<Button variant="outline" size="sm" className="text-foreground" onClick={() => ajustar(dt)}>Pedir ajuste</Button>}>Falta uma marcação em {comDia(dt)}.</Aviso>)}
+      {x.incompletos.map((dt) => <Aviso key={dt} tom="ruim" acao={pedir && <Button variant="outline" size="sm" className="text-foreground" onClick={() => ajustar(dt)}>Pedir ajuste</Button>}>Falta uma marcação em {comDia(dt)}.</Aviso>)}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
         <section aria-label="Registro de ponto" className="grid content-start gap-7 rounded-3xl border bg-card p-5 sm:p-8">
           <div className="grid items-center gap-7 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-10"><Anel feito={d?.trabalhado || 0} meta={d?.previsto} rotulo={rot} onClick={bater} />
@@ -94,15 +94,15 @@ export function Inicio() {
           {dom && <div className="grid gap-2"><Regua d={d} dom={dom} agora={x.agora} /><Eixo dom={dom} passo={120} /></div>}
         </section>
         <div className="grid content-start gap-4 md:grid-cols-2 xl:grid-cols-1">
-          {x.regime === 'banco' ? <Painel titulo="Banco de horas" acao={<Liga fn={() => ir('banco')}>Ver extrato</Liga>}><Saldo min={x.saldo} className="text-4xl font-semibold tracking-tighter" /><Suave>Saldo até ontem.{x.creditos.length ? ` ${hhmm(x.creditos.reduce((s, c) => s + c.resta, 0))} vencem até ${br(x.creditos.at(-1).vence)}.` : ''}</Suave><Button variant="secondary" onClick={() => afastar('folga_banco')}><Hourglass />Pedir folga</Button></Painel> : <Painel titulo="Horas extras"><Suave>Seu contrato prevê pagamento das horas extras na folha, sem banco de horas.</Suave></Painel>}
-          <Painel titulo="Próximos dias" acao={<Liga fn={() => ir('escala')}>Ver escala</Liga>}><Linhas itens={x.prox.map((f) => [comDia(f.data), rotuloDia(f)])} /></Painel>
-          <div className="grid grid-cols-2 gap-2 md:col-span-2 xl:col-span-1">{[[PencilLine, 'Ajustar ponto', () => ajustar()], [Stethoscope, 'Enviar atestado', () => afastar()]].map(([I, t, f]) => <button key={t} type="button" onClick={f} className="grid gap-3 rounded-2xl border bg-card p-4 text-left text-sm font-medium transition-colors outline-none hover:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"><I className="size-5 text-primary" aria-hidden />{t}</button>)}</div>
+          {x.regime === 'banco' ? pode('banco') && <Painel titulo="Banco de horas" acao={<Liga fn={() => ir('banco')}>Ver extrato</Liga>}><Saldo min={x.saldo} className="text-4xl font-semibold tracking-tighter" /><Suave>Saldo até ontem.{x.creditos.length ? ` ${hhmm(x.creditos.reduce((s, c) => s + c.resta, 0))} vencem até ${br(x.creditos.at(-1).vence)}.` : ''}</Suave>{pedir && <Button variant="secondary" onClick={() => afastar('folga_banco')}><Hourglass />Pedir folga</Button>}</Painel> : <Painel titulo="Horas extras"><Suave>Seu contrato prevê pagamento das horas extras na folha, sem banco de horas.</Suave></Painel>}
+          <Painel titulo="Próximos dias" acao={pode('escala') && <Liga fn={() => ir('escala')}>Ver escala</Liga>}><Linhas itens={x.prox.map((f) => [comDia(f.data), rotuloDia(f)])} /></Painel>
+          {pedir && <div className="grid grid-cols-2 gap-2 md:col-span-2 xl:col-span-1">{[[PencilLine, 'Ajustar ponto', () => ajustar()], [Stethoscope, 'Enviar atestado', () => afastar()]].map(([I, t, f]) => <button key={t} type="button" onClick={f} className="grid gap-3 rounded-2xl border bg-card p-4 text-left text-sm font-medium transition-colors outline-none hover:border-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"><I className="size-5 text-primary" aria-hidden />{t}</button>)}</div>}
         </div></div></>;
   }}</Dados>;
 }
 
 export function Espelho() {
-  const { eu, rota, mudar, ir, feito } = useApp(), { ajustar } = usePedidos(), confirmar = useConfirmar(), mesHoje = eu.hoje.slice(0, 7), mes = rota.mes || mesHoje;
+  const { eu, rota, mudar, ir, feito } = useApp(), { pedir, ajustar } = usePedidos(), confirmar = useConfirmar(), mesHoje = eu.hoje.slice(0, 7), mes = rota.mes || mesHoje;
   return <Dados acao="espelho" params={{ col: rota.col, mes }}>{(e) => {
     const meu = e.col.id === eu.id, r = e.resumo; let a = 480, b = 1080;
     for (const d of e.dias) { const z = diaNum(d.data) * DIA; for (const t of [...d.marcacoes, ...(d.plano.tipo === 'trabalho' ? [d.plano.s, d.plano.e] : [])]) { a = Math.min(a, t - z - 30); b = Math.max(b, t - z + 30); } }
@@ -115,14 +115,14 @@ export function Espelho() {
         { n: 'Linha do dia', largo: true, cls: 'w-1/4', f: (d) => { const z = diaNum(d.data) * DIA; return d.futuro && d.plano.tipo !== 'trabalho' ? null : <Regua d={d} dom={[z + a, z + b]} ruim={d.alertas.length > 0} />; } },
         { n: 'Trabalhado', num: 1, pc: 1, f: (d) => (!d.futuro && d.trabalhado ? hhmm(d.trabalhado) : '') }, { n: 'Previsto', num: 1, pc: 1, f: (d) => (d.previsto ? hhmm(d.previsto) : '') }, { n: 'Saldo', num: 1, f: (d) => (d.futuro || !d.fechado ? '' : <Saldo min={d.saldo} />) },
         { n: 'Observações', quebra: 1, f: (d) => { const p = e.pendentes.includes(d.data); return !d.futuro && (d.alertas.length || p) ? <span className="flex flex-wrap gap-1 max-md:justify-end">{d.alertas.map((x, i) => <span key={i} title={`${x.msg} ${x.ref}`}><Estado de={['ruim', ALERTA[x.cod]]} /></span>)}{p && <Estado de={['atencao', 'Ajuste pedido']} />}</span> : ''; } },
-        { n: '', f: (d) => meu && !d.futuro && !e.fechado && !e.pendentes.includes(d.data) && <Liga fn={() => ajustar(d.data)}>Ajustar</Liga> }]} /></>;
+        { n: '', f: (d) => meu && pedir && !d.futuro && !e.fechado && !e.pendentes.includes(d.data) && <Liga fn={() => ajustar(d.data)}>Ajustar</Liga> }]} /></>;
   }}</Dados>;
 }
 
 export function Banco() {
-  const { eu, rota } = useApp(), { afastar } = usePedidos();
+  const { eu, rota } = useApp(), { pedir, afastar } = usePedidos();
   return <Dados acao="banco" params={{ col: rota.col }}>{(b) => (b.regime !== 'banco' ? <><Topo titulo="Banco de horas" /><Vazio icone={Hourglass}>Este contrato não usa banco de horas: as extras são pagas na folha.</Vazio></> : <>
-    <Topo titulo="Banco de horas" texto={`Cada crédito vale ${b.meses ? plural(b.meses, 'mês', 'meses') : 'até o fim do mês'}. O que não virar folga dentro do prazo é pago como hora extra.`}><Button onClick={() => afastar('folga_banco')}><CalendarPlus />Pedir folga</Button></Topo>
+    <Topo titulo="Banco de horas" texto={`Cada crédito vale ${b.meses ? plural(b.meses, 'mês', 'meses') : 'até o fim do mês'}. O que não virar folga dentro do prazo é pago como hora extra.`}>{pedir && <Button onClick={() => afastar('folga_banco')}><CalendarPlus />Pedir folga</Button>}</Topo>
     <Numeros itens={[[textoSaldo(b.saldo), 'saldo até ontem', b.saldo < 0 ? 'ruim' : 'ok'], [hhmm(b.creditos.filter((c) => c.vence <= somaDias(eu.hoje, 60)).reduce((s, c) => s + c.resta, 0)), 'vencem em 60 dias'], [b.creditos.length ? br(b.creditos.reduce((m, c) => (c.vence < m ? c.vence : m), '9999')) : 'Nenhum', 'próximo vencimento']]} />
     <Titulo>Extrato</Titulo><Tabela chave={(x, i) => i} linhas={b.extrato} vazio="Seu banco ainda não tem lançamentos." cols={[{ n: 'Data', f: (l) => comDia(l.data) }, { n: 'Lançamento', quebra: 1, f: (l) => l.desc }, { n: 'Horas', num: 1, f: (l) => <Saldo min={l.min} /> }, { n: 'Saldo', num: 1, f: (l) => textoSaldo(l.saldo) }]} /></>)}</Dados>;
 }

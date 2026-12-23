@@ -16,11 +16,11 @@ import * as Meu from '@/telas/meu';
 import { TrocarSenha } from '@/telas/entrar';
 
 const de = (carregar, nome) => lazy(() => carregar().then((m) => ({ default: m[nome] })));
-const P = () => import('@/telas/ponto'), F = () => import('@/telas/folha'), G = () => import('@/telas/pessoas');
+const P = () => import('@/telas/ponto'), F = () => import('@/telas/folha'), G = () => import('@/telas/pessoas'), A = () => import('@/telas/acessos');
 const TELAS = {
   inicio: Meu.Inicio, espelho: Meu.Espelho, banco: Meu.Banco, pedidos: Meu.Pedidos, escala: Meu.Escala, holerites: Meu.Holerites, mural: Meu.Mural,
   equipe: de(P, 'Equipe'), aprovacoes: de(P, 'Aprovacoes'), escalas: de(P, 'Escalas'), saldos: de(P, 'Saldos'), alertas: de(P, 'Alertas'), jornadas: de(P, 'Jornadas'), locais: de(P, 'Locais'), regras: de(P, 'Regras'), fechamento: de(P, 'Fechamento'),
-  painel: de(G, 'Visao'), colaboradores: de(G, 'Colaboradores'), ferias: de(G, 'Ferias'), publicacoes: de(G, 'Publicacoes'), auditoria: de(G, 'Auditoria'),
+  painel: de(G, 'Visao'), colaboradores: de(G, 'Colaboradores'), ferias: de(G, 'Ferias'), publicacoes: de(G, 'Publicacoes'), auditoria: de(G, 'Auditoria'), acessos: de(A, 'Acessos'),
   folha: de(F, 'Folha'), contratos: de(F, 'Contratos'), lancamentos: de(F, 'Lancamentos'), rescisao: de(F, 'Rescisao'), tabelas: de(F, 'Tabelas'),
 };
 
@@ -41,8 +41,8 @@ function Lado({ apps, contas }) {
 }
 
 function Busca({ apps, aberta, mudar }) {
-  const { eu, ir } = useApp(), [gente, setGente] = useState([]);
-  useEffect(() => { if (aberta && eu.papel !== 'colaborador') api('saldos').then(setGente, () => {}); }, [aberta, eu]);
+  const { pode, ir } = useApp(), [gente, setGente] = useState([]);
+  useEffect(() => { if (!aberta) return; if (pode('saldos')) api('saldos').then(setGente, () => {}); else setGente([]); }, [aberta, pode]);
   const vai = (...a) => { mudar(false); ir(...a); };
   return <CommandDialog open={aberta} onOpenChange={mudar} title="Buscar" description="Encontre telas e pessoas"><CommandInput placeholder="Buscar tela ou pessoa" /><CommandList><CommandEmpty>Nada encontrado.</CommandEmpty>
     {apps.map((a) => <CommandGroup key={a.id} heading={a.nome}>{a.telas.map(([v, n, I]) => <CommandItem key={v} value={`${a.nome} ${n}`} onSelect={() => vai(v)}><I />{n}</CommandItem>)}</CommandGroup>)}
@@ -54,17 +54,18 @@ function Avisos({ contas }) {
   return <Popover open={a} onOpenChange={setA}><PopoverTrigger asChild><Button variant="ghost" size="icon" className="relative" aria-label={l.length ? 'Avisos, há novidades' : 'Avisos'}><Bell />{l.length > 0 && <i className="absolute top-2 right-2 size-2 rounded-full bg-destructive ring-2 ring-background" />}</Button></PopoverTrigger><PopoverContent align="end" className="grid gap-1 p-2">{l.length ? l.map(([k, m, u]) => <Button key={k} variant="ghost" className="justify-start whitespace-normal" onClick={() => { setA(false); ir(k); }}><b>{contas[k]}</b>{contas[k] === 1 ? u : m}</Button>) : <p className="p-3 text-sm text-muted-foreground">Você está em dia. Nenhum aviso novo.</p>}</PopoverContent></Popover>;
 }
 
-function Pe({ contas }) {
-  const { rota, ir } = useApp(), { toggleSidebar } = useSidebar(), c = 'relative grid h-14 flex-1 place-items-center content-center gap-1 text-[.8125rem] font-medium text-muted-foreground aria-[current=page]:text-primary [&_svg]:size-5';
-  return <nav aria-label="Atalhos" className="nao-imprime fixed inset-x-0 bottom-0 z-20 flex border-t bg-card px-1 pb-[env(safe-area-inset-bottom)] md:hidden">{[['inicio', 'Hoje', Clock], ['espelho', 'Espelho', FileText], ['pedidos', 'Pedidos', Inbox], ['holerites', 'Holerite', ReceiptText]].map(([v, n, I]) => <button key={v} type="button" className={c} aria-current={rota.v === v ? 'page' : undefined} onClick={() => ir(v)}><I />{n}</button>)}<button type="button" className={c} onClick={toggleSidebar}><Menu />Menu{(contas.aprovacoes || contas.mural) ? <i className="absolute top-2 left-1/2 ml-2.5 size-2 rounded-full bg-destructive" /> : null}</button></nav>;
+function Pe({ apps, contas }) {
+  const { rota, ir, pode } = useApp(), { toggleSidebar } = useSidebar(), c = 'relative grid h-14 flex-1 place-items-center content-center gap-1 text-[.8125rem] font-medium text-muted-foreground aria-[current=page]:text-primary [&_svg]:size-5';
+  const base = [['inicio', 'Hoje', Clock], ['espelho', 'Espelho', FileText], ['pedidos', 'Pedidos', Inbox], ['holerites', 'Holerite', ReceiptText]].filter(([v]) => pode(v)), l = base.length ? base : apps.flatMap((a) => a.telas).slice(0, 4);
+  return <nav aria-label="Atalhos" className="nao-imprime fixed inset-x-0 bottom-0 z-20 flex border-t bg-card px-1 pb-[env(safe-area-inset-bottom)] md:hidden">{l.map(([v, n, I]) => <button key={v} type="button" className={c} aria-current={rota.v === v ? 'page' : undefined} onClick={() => ir(v)}><I /><span className="max-w-[4.5rem] truncate">{n}</span></button>)}<button type="button" className={c} onClick={toggleSidebar}><Menu />Menu{(contas.aprovacoes || contas.mural) ? <i className="absolute top-2 left-1/2 ml-2.5 size-2 rounded-full bg-destructive" /> : null}</button></nav>;
 }
 
 export default function Moldura() {
   const { eu, rota, ir, entrar, falhou } = useApp(), [busca, setBusca] = useState(false);
-  const apps = appsDe(eu.papel), contas = { aprovacoes: eu.pendencias, holerites: eu.holerites, mural: eu.avisos }, app = apps.find((a) => a.telas.some((t) => t[0] === rota.v)), tela = app?.telas.find((t) => t[0] === rota.v), T = TELAS[rota.v];
+  const apps = appsDe(eu.perms), contas = { aprovacoes: eu.pendencias, holerites: eu.holerites, mural: eu.avisos }, app = apps.find((a) => a.telas.some((t) => t[0] === rota.v)), tela = app?.telas.find((t) => t[0] === rota.v), T = TELAS[rota.v];
   useEffect(() => { const f = (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'k') { e.preventDefault(); setBusca((x) => !x); } }; addEventListener('keydown', f); return () => removeEventListener('keydown', f); }, []);
   useEffect(() => { document.title = `${tela?.[1] || 'Início'} | Inova RH`; }, [tela]);
-  const ver = async (id) => { try { await api('_usuario', { id }); await entrar(id === 'c1' ? 'inicio' : 'painel'); } catch (e) { falhou(e); } };
+  const ver = async (id) => { try { await api('_usuario', { id }); await entrar(id === 'c1' ? 'inicio' : id === 'u1' ? 'folha' : 'painel'); } catch (e) { falhou(e); } };
   return <SidebarProvider style={{ '--sidebar-width': '15.5rem' }}><Lado apps={apps} contas={contas} />
     <SidebarInset className="min-w-0 md:peer-data-[variant=inset]:border md:peer-data-[variant=inset]:rounded-2xl md:peer-data-[variant=inset]:shadow-none">
       <div className="nao-imprime sticky top-0 z-10 flex h-15 items-center gap-2 rounded-t-2xl border-b bg-background/90 px-4 backdrop-blur md:px-6">
@@ -75,10 +76,10 @@ export default function Moldura() {
           <Button variant="outline" className="ml-2 w-44 justify-start bg-card font-normal text-muted-foreground max-lg:hidden" onClick={() => setBusca(true)}><Search />Buscar<kbd className="ml-auto font-sans text-xs">Ctrl K</kbd></Button>
           <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Buscar" onClick={() => setBusca(true)}><Search /></Button><Avisos contas={contas} />
         </div></div>
-      {demo && <div className="flex items-center justify-between gap-2 border-b px-4 py-2 sm:hidden"><span className="text-sm text-muted-foreground">Ver como</span><Perfis eu={eu} ver={ver} /></div>}
-      <main className="mx-auto w-full max-w-7xl p-4 pb-24 md:p-8"><Suspense fallback={<Skeleton className="h-72 rounded-2xl" />}><T key={rota.v + eu.id + (rota.col || '')} /></Suspense></main>
-    </SidebarInset><Pe contas={contas} /><Busca apps={apps} aberta={busca} mudar={setBusca} /></SidebarProvider>;
+      {demo && <div className="flex items-center justify-between gap-2 border-b px-4 py-2 sm:hidden"><span className="text-sm whitespace-nowrap text-muted-foreground max-[25rem]:hidden">Ver como</span><Perfis eu={eu} ver={ver} /></div>}
+      <div className="mx-auto w-full max-w-7xl p-4 pb-24 md:p-8"><Suspense fallback={<Skeleton className="h-72 rounded-2xl" />}>{(tela || rota.col) && <T key={rota.v + eu.id + (rota.col || '')} />}</Suspense></div>
+    </SidebarInset><Pe apps={apps} contas={contas} /><Busca apps={apps} aberta={busca} mudar={setBusca} /></SidebarProvider>;
 }
 function Perfis({ eu, ver }) {
-  return <div className="flex items-center rounded-lg bg-secondary p-0.5" role="group" aria-label="Ver demonstração como">{[['c1', 'Colaboradora'], ['c2', 'Gestor'], ['c3', 'RH']].map(([id, n]) => <button key={id} type="button" aria-pressed={eu.id === id} onClick={() => ver(id)} className="h-8 rounded-md px-3 text-sm font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs max-md:h-10">{n}</button>)}<Button variant="ghost" size="icon-sm" aria-label="Recomeçar demonstração" title="Recomeçar demonstração" onClick={async () => { await api('_reiniciar'); ver('c1'); }}><RotateCcw /></Button></div>;
+  return <div className="flex max-w-full items-center overflow-x-auto rounded-lg bg-secondary p-0.5" role="group" aria-label="Ver demonstração como">{[['c1', 'Colaboradora'], ['c2', 'Gestor'], ['c3', 'RH'], ...(['c1', 'c2', 'c3'].includes(eu.id) ? [] : [[eu.id, eu.nome.split(' ')[0]]])].map(([id, n]) => <button key={id} type="button" aria-pressed={eu.id === id} onClick={() => ver(id)} className="h-8 rounded-md px-3 text-sm font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs max-md:h-10">{n}</button>)}<Button variant="ghost" size="icon-sm" aria-label="Recomeçar demonstração" title="Recomeçar demonstração" onClick={async () => { await api('_reiniciar'); ver('c1'); }}><RotateCcw /></Button></div>;
 }
