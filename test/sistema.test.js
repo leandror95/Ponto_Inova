@@ -6,6 +6,7 @@ import { Servico } from '../core/servico.js';
 import { sha256 } from '../core/sha256.js';
 import { dadosExemplo } from '../core/exemplo.js';
 import { Sqlite } from '../banco.js';
+import { Plataforma } from '../core/plataforma.js';
 import { criarServidor, criarCredencial, primeiroAcesso } from '../server.js';
 
 const MS = Date.parse('2026-12-22T18:00:00Z'); // 15:00 em São Paulo
@@ -98,7 +99,7 @@ test('servidor: login, troca de senha, sessão e imutabilidade', async (t) => {
   assert.throws(() => db.sql.exec("UPDATE registros SET dado = '{}' WHERE col = 'marcacoes'"), /imutável/);
   assert.throws(() => db.sql.exec("DELETE FROM registros WHERE col = 'marcacoes'"), /imutável/);
   const rh = await api('entrar', { email: 'renata@aurora.exemplo', senha: 'senha-do-rh' });
-  const c = await api('salvarColaborador', { nome: 'Nova Pessoa', email: 'nova@aurora.exemplo', papel: 'colaborador', regime: 'banco', admissao: '2026-12-01', jornada: 'j1' }, rh.ck);
+  const c = await api('salvarColaborador', { nome: 'Nova Pessoa', email: 'nova@aurora.exemplo', papel: 'colaborador', regime: 'banco', admissao: '2026-12-01', jornada: 'j1', unidade: 'n2' }, rh.ck);
   assert.equal(c.st, 200); assert.ok(c.b.senha.length >= 12); assert.equal(db.um('colaboradores', 'c1').nome, 'Ana Beatriz Lima');
   assert.equal((await fetch(`${url}/`)).status, (await import('node:fs')).existsSync('dist/app/index.html') ? 200 : 404);
   assert.equal((await fetch(`${url}/core/../server.js`)).status, 404);
@@ -106,6 +107,6 @@ test('servidor: login, troca de senha, sessão e imutabilidade', async (t) => {
   assert.equal((await api('entrar', { email: 'x@y.z', senha: 'a' })).st, 429);
 });
 test('primeiro acesso cria o RH uma única vez', () => {
-  const db = new Sqlite(':memory:');
-  assert.ok(primeiroAcesso(db, {}).senha); assert.equal(primeiroAcesso(db, {}), null);
+  const reg = new Sqlite(':memory:'), p = new Plataforma(reg, { abrir: () => new Sqlite(':memory:') });
+  assert.ok(primeiroAcesso(p, {}).senha); assert.equal(primeiroAcesso(p, {}), null); assert.equal(reg.todos('operadores').length, 1);
 });

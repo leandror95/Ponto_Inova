@@ -4,7 +4,8 @@ import { CAMPOS, LEGAIS, AFASTAMENTOS, vigencias, validarValores, feriadosNacion
 import { planoDo, previsto, apurarPeriodo, extratoBanco, conferirSemana, mediaMensal, totais, inicioJanela } from './clt.js';
 import { sha256 } from './sha256.js';
 import { acoesSuite, distancia } from './suite.js';
-import { EXIGE, PADRAO, acoesAcessos, cobre, limpar } from './acessos.js';
+import { acoesEstrutura, formaCiclo, lerRateio, prepararEstrutura, rateioDe } from './estrutura.js';
+import { ADMIN, EXIGE, PADRAO, acoesAcessos, cobre, limpar } from './acessos.js';
 
 export class Erro extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
 const exigir = (ok, msg, status) => { if (!ok) throw new Erro(msg, status); };
@@ -16,8 +17,13 @@ export const chaveMarcacao = (m, ant) => sha256([ant, m.nsr, m.col, m.t, m.utc, 
 export class Servico {
   constructor(db, { relogio = () => Date.now() } = {}) { this.db = db; this.relogio = relogio; this.v = 0; this.memo = {}; }
 
+  prepararEstrutura() { prepararEstrutura(this); }
+
   // ---------- contexto e cálculo ----------
   empresa() { return this.db.um('empresa', 1) || { id: 1, nome: 'Minha empresa', cnpj: '', fuso: 'America/Sao_Paulo', local: false }; }
+  /** Empresas (CNPJ) deste cliente. `empresa()` são os dados gerais: nome do grupo, fuso e localização. */
+  empresas() { const l = this.db.todos('empresas'); return l.length ? [...l].sort((a, b) => a.nome.localeCompare(b.nome)) : [{ id: 'm1', nome: this.empresa().nome, cnpj: this.empresa().cnpj, ativa: true, encargos: null }]; }
+  empregador(c) { const l = this.empresas(); return l.find((e) => e.id === c.empresa) || l.find((e) => e.id === 'm1') || l[0]; }
   agora() { return agoraEm(this.empresa().fuso, this.relogio()); }
   hoje() { return dataDe(this.agora()); }
 
@@ -100,7 +106,7 @@ export class Servico {
     exigir(cobre(this.acesso(u), this.acesso(c)), 'Esta pessoa tem acessos que você não tem.', 403);
     return c;
   }
-  restaRh(menos) { exigir(this.contas().some((c) => c.id !== menos && c.papel === 'rh' && c.ativo && !c.bloqueado), 'Mantenha pelo menos uma pessoa com perfil RH.'); }
+  restaAdmin(menos) { exigir(this.contas().some((c) => c.id !== menos && c.papel === ADMIN && c.ativo && !c.bloqueado), 'Mantenha pelo menos um administrador.'); }
   emailLivre(email, id) {
     exigir(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email), 'Informe um e-mail válido.');
     exigir(!this.contas().some((c) => c.email === email && c.id !== id), 'Já existe um usuário com este e-mail.');
@@ -132,7 +138,7 @@ export class Servico {
   // ---------- montagem de respostas ----------
   resumoCol(c) {
     const h = [...(c.jornadas || [])].filter((j) => j.de <= this.hoje()).sort((a, b) => b.de.localeCompare(a.de))[0];
-    return { id: c.id, nome: c.nome, cargo: c.cargo, setor: c.setor, matricula: c.matricula, papel: c.papel, regime: c.regime, gestor: c.gestor, jornada: h ? this.db.um('jornadas', h.jornada)?.nome : null };
+    return { id: c.id, nome: c.nome, cargo: c.cargo, setor: c.setor, matricula: c.matricula, papel: c.papel, regime: c.regime, gestor: c.gestor, empresa: this.empregador(c).id, empregador: this.empregador(c).nome, jornada: h ? this.db.um('jornadas', h.jornada)?.nome : null };
   }
   planoFuturo(col, data) {
     const c = this.ctx(), p = planoDo(col, data, c);
@@ -169,7 +175,7 @@ export class Servico {
     return { ...base, status, atraso: status === 'atrasado' ? agora - p.s : 0 };
   }
   comprovante(m) {
-    const c = this.col(m.col), e = this.empresa();
+    const c = this.col(m.col), e = this.empregador(c);
     return { nsr: m.nsr, empresa: e.nome, cnpj: e.cnpj, nome: c.nome, matricula: c.matricula, data: dataDe(m.t), hora: hora(m.t), hash: m.hash, local: m.local || null };
   }
   podeDecidir(u, s) {
@@ -238,7 +244,7 @@ const ACOES = {
   // ---------- autoatendimento ----------
   eu: L(function (u) {
     const a = this.acesso(u);
-    return { ...this.resumoCol(u), email: u.email, externo: !!u.externo, ...a, perfil: this.perfil(u.papel).nome, empresa: this.empresa(), hoje: this.hoje(), agora: this.agora(), ms: this.relogio(), pendencias: !this.pode(u, 'aprovacoes') ? 0 : this.db.todos('solicitacoes').filter((s) => s.status === 'pendente' && this.podeDecidir(u, s)).length,
+    return { ...this.resumoCol(u), email: u.email, externo: !!u.externo, ...a, perfil: this.perfil(u.papel).nome, empresa: this.empresa(), ...(a.escopo !== 'proprio' && { empresas: this.empresas().filter((e) => e.ativa).map(({ id, nome }) => ({ id, nome })) }), hoje: this.hoje(), agora: this.agora(), ms: this.relogio(), pendencias: !this.pode(u, 'aprovacoes') ? 0 : this.db.todos('solicitacoes').filter((s) => s.status === 'pendente' && this.podeDecidir(u, s)).length, dependentes: !this.pode(u, 'dependentes.editar') ? 0 : this.db.todos('dependentes').filter((d) => d.situacao === 'pendente').length,
       avisos: !this.pode(u, 'mural') ? 0 : this.chamarInterno('mural', u).filter((p) => !p.ciente).length, holerites: !this.pode(u, 'holerites') ? 0 : this.chamarInterno('holerites', u).filter((x) => !x.ciente).length };
   }),
   inicio: L(function (u) {
@@ -281,7 +287,7 @@ const ACOES = {
     const lista = [...dias(`${mes}-01`, fimDoMes(mes))].filter((d) => d >= inicioDe(c) && (!c.desligamento || d <= c.desligamento)).map((d) => feitos.get(d) || { ...this.planoFuturo(c, d), futuro: true, tipo: 'futuro', marcacoes: [], registros: [], pares: [], alertas: [] });
     const saude = u.id === c.id || this.pode(u, 'aprovacoes.rh');
     return {
-      col: { ...this.resumoCol(c), admissao: c.admissao }, mes, empresa: this.empresa(), fechado: this.db.um('fechamentos', mes)?.em || null, resumo: this.linhaMes(c, mes),
+      col: { ...this.resumoCol(c), admissao: c.admissao }, mes, empresa: this.empregador(c), fechado: this.db.um('fechamentos', mes)?.em || null, resumo: this.linhaMes(c, mes),
       dias: saude ? lista : lista.map((d) => (d.afastamento && d.afastamento !== 'folga_banco' ? { ...d, afastamento: 'afastamento' } : d)),
       assinatura: this.db.um('assinaturas', `${c.id}|${mes}`), podeAssinar: u.id === c.id && mes < this.hoje().slice(0, 7),
       pendentes: this.db.todos('solicitacoes').filter((s) => s.col === c.id && s.status === 'pendente' && s.data?.startsWith(mes)).map((s) => s.data),
@@ -450,7 +456,8 @@ const ACOES = {
 
   // ---------- RH ----------
   colaboradores: L(function (u) {
-    return { lista: this.db.todos('colaboradores').sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => ({ ...this.resumoCol(c), email: c.email, ativo: c.ativo, admissao: c.admissao, desligamento: c.desligamento, perfil: this.perfil(c.papel).nome, personalizado: !!c.acesso, gerencia: this.gerencia(c) })), jornadas: this.db.todos('jornadas'),
+    return { lista: this.db.todos('colaboradores').sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => ({ ...this.resumoCol(c), email: c.email, ativo: c.ativo, admissao: c.admissao, desligamento: c.desligamento, unidade: c.unidade || null, rateio: c.rateio || null, centros: rateioDe(this.db, c), perfil: this.perfil(c.papel).nome, personalizado: !!c.acesso, gerencia: this.gerencia(c) })), jornadas: this.db.todos('jornadas'),
+      unidades: this.db.todos('unidades').filter((n) => n.pai).map((n) => ({ id: n.id, nome: n.nome })).sort((a, b) => a.nome.localeCompare(b.nome)), centros: this.db.todos('centros').filter((k) => k.ativo).map(({ id, codigo, nome }) => ({ id, codigo, nome })).sort((a, b) => a.codigo.localeCompare(b.codigo)),
       perfis: this.perfis().filter((p) => cobre(this.acesso(u), limpar(p))).map((p) => ({ id: p.id, nome: p.nome })) };
   }),
   salvarColaborador: M(function (u, p) {
@@ -463,15 +470,20 @@ const ACOES = {
     exigir(this.perfis().some((x) => x.id === papel) && ['banco', 'pagamento'].includes(p.regime), 'Escolha o perfil e o regime.');
     exigir(papel === atual || cobre(this.acesso(u), this.acesso({ papel })), 'Você só pode conceder acessos que também tem.', 403);
     if (velho && (papel !== atual || (p.ativo === false && velho.ativo) || (email !== velho.email && velho.id !== u.id))) this.gerirConta(u, velho.id);
-    if (velho?.papel === 'rh' && (papel !== 'rh' || p.ativo === false)) this.restaRh(velho.id);
+    if (velho?.papel === ADMIN && (papel !== ADMIN || p.ativo === false)) this.restaAdmin(velho.id);
     exigir(dataValida(p.admissao), 'Informe a data de admissão.');
     exigir(!velho || velho.admissao === p.admissao || !this.db.todos('marcacoes').some((m) => m.col === velho.id), 'A admissão não muda depois que há marcações.');
     exigir(!velho || velho.regime === p.regime || !this.db.todos('fechamentos').length, 'O regime não muda depois do primeiro fechamento, para não reescrever meses fechados.');
     exigir(!p.gestor || p.gestor === velho?.gestor || (p.gestor !== p.id && this.gerencia(this.col(p.gestor))), 'Escolha um gestor válido.');
+    exigir(!velho || p.gestor === velho.gestor || !formaCiclo(this.db, velho.id, p.gestor), 'Este gestor já responde a esta pessoa, direta ou indiretamente.');
+    const unidade = p.unidade ?? velho?.unidade ?? null, un = this.db.um('unidades', unidade);
+    exigir(un?.pai || (velho && unidade === velho.unidade), 'Escolha a área.');
+    const empresa = p.empresa || velho?.empresa || this.empresas().find((e) => e.ativa).id;
+    exigir(empresa === velho?.empresa || this.db.um('empresas', empresa)?.ativa, 'Escolha uma empresa ativa.');
     const ativo = p.ativo !== false;
     const c = {
       ...(velho || { id: this.id('c'), jornadas: [], salarios: [] }), nome, email, papel, ...(papel !== atual && { acesso: null }), regime: p.regime, admissao: p.admissao, gestor: p.gestor || null,
-      cargo: texto(p.cargo, 80), setor: texto(p.setor, 80), matricula: texto(p.matricula, 20), ativo, desligamento: ativo ? null : velho?.desligamento || this.hoje(),
+      cargo: texto(p.cargo, 80), empresa, unidade, setor: un?.nome || velho?.setor || '', rateio: p.rateio === undefined ? velho?.rateio || null : lerRateio(this.db, p.rateio, exigir), matricula: texto(p.matricula, 20), ativo, desligamento: ativo ? null : velho?.desligamento || this.hoje(),
     };
     if (p.jornada) {
       const de = velho ? p.jornadaDe : p.admissao, j = this.db.um('jornadas', p.jornada);
@@ -483,7 +495,7 @@ const ACOES = {
     }
     exigir(c.jornadas.length, 'Escolha uma jornada.');
     this.db.por('colaboradores', c);
-    this.auditar(u, velho ? 'Alterou colaborador' : 'Cadastrou colaborador', nome);
+    this.auditar(u, velho ? 'Alterou colaborador' : 'Cadastrou colaborador', velho && velho.empresa !== empresa ? `${nome}, transferência de ${this.empregador(velho).nome} para ${this.empregador(c).nome}` : nome);
     return { id: c.id };
   }),
   lancarBanco: M(function (u, { col, min, motivo }) {
@@ -550,7 +562,7 @@ const ACOES = {
   salvarEmpresa: M(function (u, { nome, cnpj, fuso, local }) {
     exigir(texto(nome).length > 1, 'Informe o nome da empresa.');
     try { agoraEm(fuso); } catch { throw new Erro('Fuso horário inválido.'); }
-    this.db.por('empresa', { id: 1, nome: texto(nome, 120), cnpj: texto(cnpj, 20), fuso, local: !!local });
+    this.db.por('empresa', { id: 1, nome: texto(nome, 120), cnpj: cnpj == null ? this.empresa().cnpj : texto(cnpj, 20), fuso, local: !!local });
     this.auditar(u, 'Alterou dados da empresa', nome);
   }),
   fechamento: L(function (u, { mes }) {
@@ -570,7 +582,7 @@ const ACOES = {
   }),
   reabrirMes: M(function (u, { mes, motivo }) {
     exigir(this.db.um('fechamentos', mes), 'Este mês não está fechado.');
-    exigir(!this.db.um('folhas', `${mes}|mensal`), 'A folha deste mês já foi fechada. Reabra a folha primeiro.');
+    exigir(!this.db.todos('folhas').some((f) => f.mes === mes && f.tipo === 'mensal'), 'A folha deste mês já foi fechada. Reabra a folha primeiro.');
     exigir(texto(motivo).length >= 5, 'Informe o motivo da reabertura.');
     this.db.tirar('fechamentos', mes);
     this.auditar(u, 'Reabriu o mês', `${mes}: ${motivo}`);
@@ -586,7 +598,7 @@ const ACOES = {
   }),
 };
 
-Object.assign(ACOES, acoesSuite({ L, M, exigir, texto }), acoesAcessos({ L, M, exigir, texto }));
+Object.assign(ACOES, acoesSuite({ L, M, exigir, texto }), acoesAcessos({ L, M, exigir, texto }), acoesEstrutura({ L, M, exigir, texto }));
 export const NOMES_ACOES = Object.keys(ACOES);
 
 function lerTurno({ s, e, bs, be }) {

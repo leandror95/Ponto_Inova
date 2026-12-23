@@ -3,6 +3,9 @@ import { dataValida, mesValido, somaDias, somaMeses, fimDoMes, diaNum } from './
 import { TABELAS, RUBRICAS, MANUAIS, MOTIVOS, tabelaEm, folhaMensal, adiantamento, decimo, reciboFerias, rescisao, periodosFerias, vencimentos, remuneracaoFixa, avos13 } from './folha.js';
 import { totais } from './clt.js';
 import { sha256 } from './sha256.js';
+import { ADMIN } from './acessos.js';
+import { acoesDependentes, beneficiosDe, contagem } from './dependentes.js';
+import { rateioDe } from './estrutura.js';
 
 const br = (d) => d.split('-').reverse().join('/');
 const TIPOS = { mensal: 'Folha mensal', adiantamento: 'Adiantamento', decimo1: '13º, 1ª parcela', decimo2: '13º, 2ª parcela', ferias: 'Férias', rescisao: 'Rescisão' };
@@ -20,11 +23,33 @@ export function acoesSuite({ L, M, exigir, texto }) {
   const inteiro = (v, n, max) => { exigir(Number.isInteger(v) && v >= 0 && v <= max, `${n}: informe um número de 0 a ${max}.`); return v; };
 
   // ---------- apoio (this = Servico) ----------
-  const tab = (s, d) => tabelaEm(s.db.todos('tabelas'), d);
+  /** Tabelas do governo e do cliente, com os encargos próprios da empresa (Simples, RAT, terceiros) por cima. */
+  const tab = (s, d, emp) => ({ ...tabelaEm(s.db.todos('tabelas'), d), ...emp?.encargos });
   const rubs = (s) => s.db.todos('rubricas');
   const contrato = (c, d) => ({ ...c, salario: ate([...(c.salarios || [])].sort((a, b) => a.de.localeCompare(b.de)), 'de', d)?.valor || c.salarios?.[0]?.valor || 0 });
+  /** Contrato na data, com o rateio e os dependentes que valem naquele mês. */
+  const pessoa = (s, c, d) => ({ ...contrato(c, d), rateio: rateioDe(s.db, c), ...contagem(s, c, d.slice(0, 7)) });
+  const verbasBeneficio = (s) => [...RUBRICAS.filter((r) => ['044', '121', '122', '123'].includes(r.id)), ...rubs(s).filter((r) => !r.inc)];
   const doMes = (c, mes) => c.admissao <= fimDoMes(mes) && (!c.desligamento || c.desligamento >= `${mes}-01`);
   const folhas = (s, f) => s.db.todos('folhas').filter(f);
+  const folhaDe = (s, mes, tipo, emp) => s.db.todos('folhas').find((f) => f.mes === mes && f.tipo === tipo && f.empresa === emp) || null;
+  /** Linha da pessoa em uma folha fechada, seja qual for a empresa: cobre quem foi transferido no meio do caminho. */
+  const linhaDe = (s, mes, tipo, col) => { for (const f of s.db.todos('folhas')) if (f.mes === mes && f.tipo === tipo) { const l = f.linhas.find((x) => x.col === col); if (l) return l; } return null; };
+  /** Folhas mensais fechadas que alcançam esta pessoa. */
+  const alcanca = (c) => (f) => f.tipo === 'mensal' && (f.empresa === s1(c) || f.linhas.some((l) => l.col === c.id));
+  const s1 = (c) => c.empresa || 'm1';
+  const mensalFechada = (s, c, mes) => s.db.todos('folhas').some((f) => f.mes === mes && alcanca(c)(f));
+  const empresaDe = (s, id) => { const e = id ? s.empresas().find((x) => x.id === id) : s.empresas().find((x) => x.id === 'm1') || s.empresas()[0]; exigir(e, 'Empresa não encontrada.', 404); return e; };
+  /** O que impede o fechamento, ou null se a folha está pronta. */
+  function impede(s, f, tipo) {
+    if (f.fechada) return 'Esta folha já está fechada.';
+    if (!f.linhas.length && !f.semSalario.length) return 'Não há valores para pagar nesta folha.';
+    if (tipo === 'mensal' && !f.pontoFechado) return 'Feche o ponto deste mês antes: a folha usa as horas apuradas.';
+    if (f.mes > s.hoje().slice(0, 7)) return 'Este mês ainda não começou.';
+    if (f.semSalario.length) return `Cadastre o salário de: ${f.semSalario.join(', ')}.`;
+    const neg = f.linhas.filter((l) => l.liquido < 0);
+    return neg.length ? `Líquido negativo: ${neg.map((l) => l.nome).join(', ')}. Revise os descontos.` : null;
+  }
   const feriasDe = (s, id) => s.db.todos('afastamentos').filter((a) => a.col === id && a.tipo === 'ferias');
   const gozados = (s, c, hoje) => (c.feriasGozadas || 0) + feriasDe(s, c.id).filter((a) => a.de <= hoje).reduce((n, a) => n + diaNum(a.ate) - diaNum(a.de) + 1 + (a.abono || 0), 0);
   function media(s, id, de, fim) {
@@ -36,10 +61,10 @@ export function acoesSuite({ L, M, exigir, texto }) {
     return f ? f.linhas.find((l) => l.id === c.id) || {} : s.linhaMes(c, mes);
   };
   function lancamentos(s, id, mes) {
-    return s.db.todos('lancFolha').filter((l) => l.col === id && l.de <= mes && (!l.ate || mes <= l.ate)).map((l) => {
+    return [...s.db.todos('lancFolha').filter((l) => l.col === id && l.de <= mes && (!l.ate || mes <= l.ate)).map((l) => {
       const n = (m) => +m.slice(0, 4) * 12 + +m.slice(5);
       return { ...l, ref: l.ate && l.ate !== l.de ? `${n(mes) - n(l.de) + 1}/${n(l.ate) - n(l.de) + 1}` : '' };
-    });
+    }), ...beneficiosDe(s, id, mes, verbasBeneficio(s))];
   }
   function feriasPagas(s, id, mes) {
     const l = folhas(s, (f) => f.tipo === 'ferias' && f.mes === mes && f.linhas[0].col === id).map((f) => f.linhas[0]);
@@ -47,12 +72,12 @@ export function acoesSuite({ L, M, exigir, texto }) {
   }
   const chave = (mes, tipo) => (tipo === 'decimo1' ? `${mes.slice(0, 4)}-11` : tipo === 'decimo2' ? `${mes.slice(0, 4)}-12` : mes);
 
-  function calcular(s, mes, tipo) {
-    const fim = fimDoMes(mes), t = tab(s, fim), r = s.ctx().regrasEm(fim), rubricas = rubs(s), ano = mes.slice(0, 4), semSalario = [], linhas = [];
-    for (const c0 of s.db.todos('colaboradores').filter((c) => doMes(c, mes)).sort((a, b) => a.nome.localeCompare(b.nome))) {
-      const c = contrato(c0, fim);
+  function calcular(s, mes, tipo, emp) {
+    const fim = fimDoMes(mes), t = tab(s, fim, emp), r = s.ctx().regrasEm(fim), rubricas = rubs(s), ano = mes.slice(0, 4), semSalario = [], linhas = [];
+    for (const c0 of s.db.todos('colaboradores').filter((c) => doMes(c, mes) && s.empregador(c).id === emp.id && !linhaDe(s, mes, tipo, c.id)).sort((a, b) => a.nome.localeCompare(b.nome))) {
+      const c = pessoa(s, c0, fim);
       if (!c.salario) { semSalario.push(c.nome); continue; }
-      const ferias = feriasDe(s, c.id), na = (tp, m = mes) => s.db.um('folhas', `${m}|${tp}`)?.linhas.find((x) => x.col === c.id);
+      const ferias = feriasDe(s, c.id), na = (tp, m = mes) => linhaDe(s, m, tp, c.id);
       let x = null;
       if (tipo === 'mensal') {
         if (s.db.todos('folhas').some((f) => f.tipo === 'rescisao' && f.mes === mes && f.linhas[0].col === c.id)) continue;
@@ -66,67 +91,67 @@ export function acoesSuite({ L, M, exigir, texto }) {
     }
     return { linhas, semSalario, tabela: t.de };
   }
-  const gravarFolha = (s, u, f) => s.db.por('folhas', { ...f, em: s.agora(), por: u.nome });
-  const recibo = (s, f, l) => ({ ...l, id: `${f.id}#${l.col}`, folha: f.id, mes: f.mes, tipo: f.tipo, titulo: TIPOS[f.tipo], em: f.em, periodo: f.periodo || null, ciente: s.db.um('ciencias', `${f.id}#${l.col}`)?.t || null, empresa: s.empresa().nome, cnpj: s.empresa().cnpj, admissao: s.db.um('colaboradores', l.col)?.admissao });
+  const gravarFolha = (s, u, f) => s.db.por('folhas', { empresa: s.empregador(s.col(f.linhas[0].col)).id, ...f, em: s.agora(), por: u.nome });
+  const recibo = (s, f, l) => ({ ...l, id: `${f.id}#${l.col}`, folha: f.id, mes: f.mes, tipo: f.tipo, titulo: TIPOS[f.tipo], em: f.em, periodo: f.periodo || null, ciente: s.db.um('ciencias', `${f.id}#${l.col}`)?.t || null, empresa: empresaDe(s, f.empresa).nome, cnpj: empresaDe(s, f.empresa).cnpj, admissao: s.db.um('colaboradores', l.col)?.admissao });
   const visivel = (p, u) => u.externo ? false : p.para === 'todos' || (p.para === 'setor' && p.alvo === u.setor) || (p.para === 'col' && p.alvo === u.id);
   const hashPub = (p) => sha256(JSON.stringify([p.titulo, p.texto, p.anexo?.dados || '']));
   function reciboF(s, a, abono) {
-    const c = contrato(s.col(a.col), a.de), n = diaNum(a.ate) - diaNum(a.de) + 1;
-    return { ...reciboFerias({ col: c, dias: n, abono, media: media(s, c.id, somaMeses(a.de, -12).slice(0, 7), a.de.slice(0, 7)), t: tab(s, a.de), rubricas: rubs(s) }), dias: n };
+    const c0 = s.col(a.col), c = pessoa(s, c0, a.de), n = diaNum(a.ate) - diaNum(a.de) + 1;
+    return { ...reciboFerias({ col: c, dias: n, abono, media: media(s, c.id, somaMeses(a.de, -12).slice(0, 7), a.de.slice(0, 7)), t: tab(s, a.de, s.empregador(c0)), rubricas: rubs(s) }), dias: n };
   }
   function calcRescisao(s, { col, data, motivo, avisoTrabalhado, saldoFgts }) {
     const c0 = s.col(col);
     exigir(dataValida(data) && data >= c0.admissao && data <= somaDias(s.hoje(), 90), 'Confira a data do desligamento (até 90 dias à frente).');
     exigir(Object.hasOwn(MOTIVOS, motivo), 'Escolha o motivo.');
-    const c = contrato(c0, data), mes = data.slice(0, 7), ano = data.slice(0, 4);
+    const c = pessoa(s, c0, data), mes = data.slice(0, 7), ano = data.slice(0, 4);
     exigir(c.salario, 'Cadastre o salário deste colaborador antes.');
-    const linha = (id) => s.db.um('folhas', id)?.linhas.find((l) => l.col === col), a = linha(`${ano}-11|decimo1`), b = linha(`${ano}-12|decimo2`);
+    const a = linhaDe(s, `${ano}-11`, 'decimo1', col), b = linhaDe(s, `${ano}-12`, 'decimo2', col);
     const pago13 = b ? b.proventos : a?.liquido || 0, rf = feriasPagas(s, col, mes);
     return rescisao({
       col: c, data, motivo, avisoTrabalhado: !!avisoTrabalhado, saldoFgts: cent(saldoFgts || 0, 'Saldo do FGTS'), saldoBanco: Math.max(0, s.banco(c0).saldo), media: media(s, col, somaMeses(data, -12).slice(0, 7), mes),
-      gozados: gozados(s, c0, data), pago13, inss13Pago: b?.inss || 0, irrf13Pago: b?.irrf || 0, adiantado: linha(`${mes}|adiantamento`)?.liquido || 0, lanc: lancamentos(s, col, mes), ferias: feriasDe(s, col), jaFerias: rf, ponto: totais(s.dias(c0).filter((d) => d.data.startsWith(mes) && d.data <= data)), regras: s.ctx().regrasEm(data), t: tab(s, data), rubricas: rubs(s),
+      gozados: gozados(s, c0, data), pago13, inss13Pago: b?.inss || 0, irrf13Pago: b?.irrf || 0, adiantado: linhaDe(s, mes, 'adiantamento', col)?.liquido || 0, lanc: lancamentos(s, col, mes), ferias: feriasDe(s, col), jaFerias: rf, ponto: totais(s.dias(c0).filter((d) => d.data.startsWith(mes) && d.data <= data)), regras: s.ctx().regrasEm(data), t: tab(s, data, s.empregador(c0)), rubricas: rubs(s),
     });
   }
 
   return {
+    ...acoesDependentes({ L, M, exigir, texto }, verbasBeneficio),
     // ================= Folha =================
-    folha: L(function (u, { mes, tipo }) {
+    folha: L(function (u, { mes, tipo, empresa }) {
       exigir(mesValido(mes) && ['mensal', 'adiantamento', 'decimo1', 'decimo2'].includes(tipo), 'Folha inválida.');
-      const m = chave(mes, tipo), f = this.db.um('folhas', `${m}|${tipo}`), pontoFechado = !!this.db.um('fechamentos', m);
-      const c = f ? { linhas: f.linhas, semSalario: [], tabela: f.tabela } : calcular(this, m, tipo), z = (k) => c.linhas.reduce((n, l) => n + l[k], 0);
-      const avulsos = tipo === 'mensal' ? folhas(this, (x) => x.mes === m && ['ferias', 'rescisao'].includes(x.tipo)) : [];
+      const emp = empresaDe(this, empresa), m = chave(mes, tipo), f = folhaDe(this, m, tipo, emp.id), pontoFechado = !!this.db.um('fechamentos', m);
+      const c = f ? { linhas: f.linhas, semSalario: [], tabela: f.tabela } : calcular(this, m, tipo, emp), z = (k) => c.linhas.reduce((n, l) => n + l[k], 0);
+      const avulsos = tipo === 'mensal' ? folhas(this, (x) => x.mes === m && x.empresa === emp.id && ['ferias', 'rescisao'].includes(x.tipo)) : [];
       return {
-        mes: m, tipo, titulo: TIPOS[tipo], fechada: f && { em: f.em, por: f.por }, pontoFechado, ...c, anoTabela: +c.tabela.slice(0, 4) < +m.slice(0, 4),
+        mes: m, tipo, empresa: { id: emp.id, nome: emp.nome, cnpj: emp.cnpj, simples: !!tab(this, fimDoMes(m), emp).simples }, titulo: TIPOS[tipo], fechada: f && { em: f.em, por: f.por }, pontoFechado, ...c, anoTabela: +c.tabela.slice(0, 4) < +m.slice(0, 4),
         totais: Object.fromEntries(['proventos', 'descontos', 'liquido', 'inss', 'irrf', 'fgts', 'encargos', 'custo'].map((k) => [k, z(k)])), venc: vencimentos(m, this.ctx().feriados),
         avulsos: avulsos.map((x) => ({ ...recibo(this, x, x.linhas[0]), itens: x.linhas[0].itens })),
         cientes: f ? c.linhas.filter((l) => this.db.um('ciencias', `${f.id}#${l.col}`)).length : 0,
       };
     }),
-    fecharFolha: M(function (u, { mes, tipo }) {
-      const f = this.chamarInterno('folha', u, { mes, tipo });
-      exigir(!f.fechada, 'Esta folha já está fechada.');
-      exigir(f.linhas.length, 'Não há valores para pagar nesta folha.');
-      exigir(tipo !== 'mensal' || f.pontoFechado, 'Feche o ponto deste mês antes: a folha usa as horas apuradas.');
-      exigir(f.mes <= this.hoje().slice(0, 7), 'Este mês ainda não começou.');
-      exigir(!f.semSalario.length, `Cadastre o salário de: ${f.semSalario.join(', ')}.`);
-      const neg = f.linhas.filter((l) => l.liquido < 0);
-      exigir(!neg.length, `Líquido negativo: ${neg.map((l) => l.nome).join(', ')}. Revise os descontos.`);
-      gravarFolha(this, u, { id: `${f.mes}|${tipo}`, mes: f.mes, tipo, linhas: f.linhas, tabela: f.tabela });
-      this.auditar(u, 'Fechou folha', `${TIPOS[tipo]} ${f.mes}`);
+    // Todas as empresas do cliente em um mês: o que pagar, a situação e o que falta para fechar cada uma.
+    resumoFolhas: L(function (u, { mes, tipo }) {
+      const l = this.empresas().map((e) => ({ e, f: this.chamarInterno('folha', u, { mes, tipo, empresa: e.id }) })).filter(({ e, f }) => e.ativa || f.linhas.length);
+      return { mes: l[0]?.f.mes || mes, tipo, titulo: TIPOS[tipo], lista: l.map(({ f }) => ({ ...f.empresa, pessoas: f.linhas.length, totais: f.totais, avulsos: f.avulsos.reduce((n, x) => n + x.liquido, 0), fechada: f.fechada, impede: f.fechada ? null : impede(this, f, tipo) })) };
     }),
-    reabrirFolha: M(function (u, { mes, tipo, motivo }) {
-      const f = this.db.um('folhas', `${chave(mes, tipo)}|${tipo}`);
+    fecharFolha: M(function (u, { mes, tipo, empresa }) {
+      const f = this.chamarInterno('folha', u, { mes, tipo, empresa }), nao = impede(this, f, tipo);
+      exigir(!nao, nao);
+      gravarFolha(this, u, { id: `${f.mes}|${tipo}|${f.empresa.id}`, empresa: f.empresa.id, mes: f.mes, tipo, linhas: f.linhas, tabela: f.tabela });
+      this.auditar(u, 'Fechou folha', `${TIPOS[tipo]} ${f.mes}, ${f.empresa.nome}`);
+    }),
+    reabrirFolha: M(function (u, { mes, tipo, motivo, empresa }) {
+      const emp = empresaDe(this, empresa), f = folhaDe(this, chave(mes, tipo), tipo, emp.id);
       exigir(f, 'Esta folha não está fechada.');
       exigir(texto(motivo).length >= 5, 'Informe o motivo da reabertura.');
-      const depende = { adiantamento: `${f.mes}|mensal`, decimo1: `${f.mes.slice(0, 4)}-12|decimo2` }[tipo];
-      exigir(!depende || !this.db.um('folhas', depende), 'Outra folha fechada já descontou esta. Reabra a outra primeiro.');
+      const depende = { adiantamento: [f.mes, 'mensal'], decimo1: [`${f.mes.slice(0, 4)}-12`, 'decimo2'] }[tipo];
+      exigir(!depende || !f.linhas.some((l) => linhaDe(this, ...depende, l.col)), 'Outra folha fechada já descontou esta. Reabra a outra primeiro.');
       this.db.tirar('folhas', f.id);
       for (const l of f.linhas) this.db.tirar('ciencias', `${f.id}#${l.col}`);
-      this.auditar(u, 'Reabriu folha', `${TIPOS[tipo]} ${f.mes}: ${motivo}`);
+      this.auditar(u, 'Reabriu folha', `${TIPOS[tipo]} ${f.mes}, ${emp.nome}: ${motivo}`);
     }),
     contratos: L(function (u) {
       const t = tab(this, this.hoje());
-      return { minimo: t.minimo, setores: [...new Set(this.db.todos('colaboradores').filter((c) => c.ativo).map((c) => c.setor).filter(Boolean))].sort(), lista: this.db.todos('colaboradores').filter((c) => c.ativo).sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => { const k = contrato(c, this.hoje()); return { id: c.id, nome: c.nome, cargo: c.cargo, setor: c.setor, admissao: c.admissao, salario: k.salario, fixa: k.salario ? remuneracaoFixa(k, t) : 0, salarios: c.salarios || [], dependentes: c.dependentes || 0, filhos: c.filhos || 0, vt: c.vt || 0, adiantamento: !!c.adiantamento, periculosidade: !!c.periculosidade, insalubridade: c.insalubridade || 0, feriasGozadas: c.feriasGozadas || 0 }; }) };
+      return { minimo: t.minimo, setores: [...new Set(this.db.todos('colaboradores').filter((c) => c.ativo).map((c) => c.setor).filter(Boolean))].sort(), lista: this.db.todos('colaboradores').filter((c) => c.ativo).sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => { const k = pessoa(this, c, this.hoje()); return { id: c.id, nome: c.nome, cargo: c.cargo, setor: c.setor, empregador: this.empregador(c).nome, admissao: c.admissao, salario: k.salario, fixa: k.salario ? remuneracaoFixa(k, t) : 0, salarios: c.salarios || [], dependentes: k.dependentes, filhos: k.filhos, vt: c.vt || 0, adiantamento: !!c.adiantamento, periculosidade: !!c.periculosidade, insalubridade: c.insalubridade || 0, feriasGozadas: c.feriasGozadas || 0 }; }) };
     }),
     salvarContrato: M(function (u, p) {
       const c = this.col(p.id), atual = contrato(c, this.hoje()).salario, salario = cent(p.salario, 'Salário');
@@ -135,21 +160,21 @@ export function acoesSuite({ L, M, exigir, texto }) {
       if (salario !== atual || !salarios.length) {
         const de = salarios.length ? p.de : c.admissao;
         exigir(dataValida(de) && de >= c.admissao, 'Informe a data em que o salário começa a valer.');
-        exigir(!folhas(this, (f) => f.tipo === 'mensal' && f.mes >= de.slice(0, 7)).length || !salarios.length, 'Esta data alcança folhas já fechadas.');
+        exigir(!folhas(this, (f) => f.mes >= de.slice(0, 7) && alcanca(c)(f)).length || !salarios.length, 'Esta data alcança folhas já fechadas.');
         exigir(salario >= atual || !salarios.length, 'O salário não pode ser reduzido (CF art. 7º VI).');
         salarios = [...salarios.filter((x) => x.de !== de), { de, valor: salario, motivo: texto(p.motivo, 80) || (salarios.length ? 'Reajuste' : 'Admissão') }];
       }
       exigir([0, 10, 20, 40].includes(p.insalubridade), 'Insalubridade: escolha 10, 20 ou 40%.');
-      this.db.por('colaboradores', { ...c, salarios, dependentes: inteiro(p.dependentes, 'Dependentes', 20), filhos: inteiro(p.filhos, 'Filhos', 20), vt: cent(p.vt, 'Vale-transporte'), adiantamento: !!p.adiantamento, periculosidade: !!p.periculosidade, insalubridade: p.insalubridade, feriasGozadas: inteiro(p.feriasGozadas, 'Dias de férias já gozados', 1500) });
+      this.db.por('colaboradores', { ...c, salarios, vt: cent(p.vt, 'Vale-transporte'), adiantamento: !!p.adiantamento, periculosidade: !!p.periculosidade, insalubridade: p.insalubridade, feriasGozadas: inteiro(p.feriasGozadas, 'Dias de férias já gozados', 1500) });
       this.auditar(u, 'Alterou contrato', c.nome);
     }),
-    reajustar: M(function (u, { pct, de, setor, motivo }) {
+    reajustar: M(function (u, { pct, de, setor, empresa, motivo }) {
       exigir(Number.isInteger(pct) && pct > 0 && pct <= 10000, 'Informe o percentual do reajuste.');
       exigir(dataValida(de), 'Informe a data do reajuste.');
-      exigir(!folhas(this, (f) => f.tipo === 'mensal' && f.mes >= de.slice(0, 7)).length, 'Esta data alcança folhas já fechadas.');
       exigir(texto(motivo).length >= 5, 'Informe o motivo, por exemplo o dissídio.');
-      const l = this.db.todos('colaboradores').filter((c) => c.ativo && c.salarios?.length && (!setor || c.setor === setor) && !c.salarios.some((x) => x.de >= de));
+      const l = this.db.todos('colaboradores').filter((c) => c.ativo && c.salarios?.length && (!setor || c.setor === setor) && (!empresa || this.empregador(c).id === empresa) && !c.salarios.some((x) => x.de >= de));
       exigir(l.length, 'Ninguém se encaixa neste reajuste.');
+      exigir(!l.some((c) => folhas(this, (f) => f.mes >= de.slice(0, 7) && alcanca(c)(f)).length), 'Esta data alcança folhas já fechadas.');
       for (const c of l) this.db.por('colaboradores', { ...c, salarios: [...c.salarios, { de, valor: Math.round((contrato(c, de).salario * (10000 + pct)) / 10000), motivo: texto(motivo, 80) }] });
       this.auditar(u, 'Reajuste coletivo', `${pct / 100}% para ${l.length} pessoas a partir de ${br(de)}: ${motivo}`);
       return { n: l.length };
@@ -165,7 +190,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
       const c = this.col(col), r = [...RUBRICAS, ...rubs(this)].find((x) => x.id === rubrica);
       exigir(r && (!r.sistema || MANUAIS.includes(rubrica)), 'Escolha a verba.');
       exigir(cent(valor, 'Valor') > 0, 'Informe o valor.');
-      exigir(mesValido(de) && !this.db.um('folhas', `${de}|mensal`), 'Escolha um mês com a folha aberta.');
+      exigir(mesValido(de) && !mensalFechada(this, c, de), 'Escolha um mês com a folha aberta.');
       exigir(Number.isInteger(parcelas) && parcelas >= 0 && parcelas <= 120, 'Parcelas: use 0 para fixo ou até 120.');
       this.db.por('lancFolha', { id: this.id('v'), col, rubrica, valor, de, ate: parcelas ? somaMeses(`${de}-01`, parcelas - 1).slice(0, 7) : null, obs: texto(obs, 120) });
       this.auditar(u, 'Lançou na folha', `${c.nome}: ${r.nome}`);
@@ -173,7 +198,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
     encerrarLancamento: M(function (u, { id }) {
       const l = this.db.um('lancFolha', id);
       exigir(l, 'Lançamento não encontrado.', 404);
-      const usados = folhas(this, (f) => f.tipo === 'mensal' && f.mes >= l.de && (!l.ate || f.mes <= l.ate)).map((f) => f.mes).sort();
+      const usados = folhas(this, (f) => alcanca(this.col(l.col))(f) && f.mes >= l.de && (!l.ate || f.mes <= l.ate)).map((f) => f.mes).sort();
       if (usados.length) this.db.por('lancFolha', { ...l, ate: usados.at(-1) }); else this.db.tirar('lancFolha', id);
       this.auditar(u, 'Encerrou lançamento', `${this.col(l.col).nome}: ${l.rubrica}`);
     }),
@@ -224,7 +249,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
       const a = this.db.um('afastamentos', id), mes = a?.de.slice(0, 7);
       exigir(a?.tipo === 'ferias', 'Férias não encontradas.', 404);
       exigir(!this.db.todos('folhas').some((f) => f.ref === id), 'O recibo destas férias já foi gerado.');
-      exigir(!this.db.um('folhas', `${mes}|mensal`), 'A folha deste mês já foi fechada.');
+      exigir(!mensalFechada(this, this.col(a.col), mes), 'A folha deste mês já foi fechada.');
       const l = reciboF(this, a, inteiro(abono || 0, 'Dias vendidos', 10));
       exigir(l.salario, 'Cadastre o salário deste colaborador antes.');
       if (abono) this.db.por('afastamentos', { ...a, abono });
@@ -237,8 +262,8 @@ export function acoesSuite({ L, M, exigir, texto }) {
       exigir(c.id !== u.id, 'Outra pessoa do RH precisa fazer o seu desligamento.', 403);
       exigir(c.ativo && !c.desligamento, 'Este colaborador já foi desligado.');
       exigir(p.data <= this.hoje(), 'Efetive a rescisão a partir do dia do desligamento. Até lá, use a simulação.');
-      exigir(!this.db.um('folhas', `${p.data.slice(0, 7)}|mensal`), 'A folha deste mês já foi fechada.');
-      if (c.papel === 'rh') this.restaRh(c.id);
+      exigir(!mensalFechada(this, c, p.data.slice(0, 7)), 'A folha deste mês já foi fechada.');
+      if (c.papel === ADMIN) this.restaAdmin(c.id);
       const l = calcRescisao(this, p), mes = p.data.slice(0, 7);
       gravarFolha(this, u, { id: `${mes}|rescisao|${c.id}`, ref: c.id, mes, tipo: 'rescisao', linhas: [l], tabela: tab(this, p.data).de });
       this.db.por('colaboradores', { ...c, ativo: false, desligamento: p.data });
@@ -247,7 +272,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
     opcoesRescisao: L(function (u) { return { motivos: Object.entries(MOTIVOS).map(([id, m]) => ({ id, nome: m.nome, aviso: m.aviso })), cols: this.equipe(u).filter((c) => c.salarios?.length).map((c) => ({ id: c.id, nome: c.nome })), feitas: folhas(this, (f) => f.tipo === 'rescisao').map((f) => recibo(this, f, f.linhas[0])) }; }),
     // ---------- holerites do colaborador ----------
     holerites: L(function (u) {
-      return this.db.todos('folhas').flatMap((f) => f.linhas.filter((l) => l.col === u.id).map((l) => { const { encargos, custo, ...r } = recibo(this, f, l); return r; })).sort((a, b) => b.mes.localeCompare(a.mes) || b.em - a.em);
+      return this.db.todos('folhas').flatMap((f) => f.linhas.filter((l) => l.col === u.id).map((l) => { const { encargos, custo, rateio, ...r } = recibo(this, f, l); return r; })).sort((a, b) => b.mes.localeCompare(a.mes) || b.em - a.em);
     }),
     cienteHolerite: M(function (u, { id }) {
       const [fid, col] = String(id).split('#'), f = this.db.um('folhas', fid);
@@ -262,7 +287,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
       const hist = meses.map((m) => {
         const l = eq.map((c) => totais(this.dias(c).filter((d) => d.data.startsWith(m)))), z = (k) => l.reduce((n, x) => n + x[k], 0), prev = z('previsto');
         const f = this.pode(u, 'folha') ? this.db.todos('folhas').filter((x) => x.mes === m) : [];
-        return { mes: m, extras: eq.reduce((n, c) => n + this.dias(c).filter((d) => d.data.startsWith(m) && d.fechado).reduce((a, d) => a + d.he50 + d.he100 + Math.max(0, d.banco), 0), 0), ausencia: prev ? z('faltaMin') / prev : 0, custo: f.some((x) => x.tipo === 'mensal') ? f.reduce((n, x) => n + x.linhas.reduce((a, l2) => a + l2.custo, 0), 0) : null, previsto: prev };
+        return { mes: m, extras: eq.reduce((n, c) => n + this.dias(c).filter((d) => d.data.startsWith(m) && d.fechado).reduce((a, d) => a + d.he50 + d.he100 + Math.max(0, d.banco), 0), 0), ausencia: prev ? z('faltaMin') / prev : 0, custo: f.some((x) => x.tipo === 'mensal') && !this.db.todos('colaboradores').some((c) => doMes(c, m) && c.salarios?.length && !f.some((x) => x.linhas.some((y) => y.col === c.id))) ? f.reduce((n, x) => n + x.linhas.reduce((a, l2) => a + l2.custo, 0), 0) : null, previsto: prev };
       }).filter((x) => x.previsto);
       const set = {};
       for (const c of eq) {

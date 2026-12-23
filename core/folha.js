@@ -28,6 +28,7 @@ export const RUBRICAS = [
   ['023', 'Adicional noturno', 'P', 'irfv'], ['024', 'Repouso sobre extras e noturno', 'P', 'irfv'],
   ['025', 'Intervalo suprimido', 'P', ''], ['026', 'Descanso entre jornadas', 'P', ''], ['030', 'Salário-família', 'P', ''],
   ['040', 'Comissão', 'P', 'irfv'], ['041', 'Gratificação', 'P', 'irfv'], ['042', 'Bônus ou prêmio', 'P', ''], ['043', 'Ajuda de custo', 'P', ''],
+  ['044', 'Auxílio-creche', 'P', ''],
   ['050', 'Adiantamento salarial', 'P', ''],
   ['060', 'Férias', 'P', 'irf'], ['061', 'Médias nas férias', 'P', 'irf'], ['062', 'Um terço de férias', 'P', 'irf'], ['063', 'Abono pecuniário com um terço', 'P', ''],
   ['070', '13º salário, 1ª parcela', 'P', 'f'], ['071', '13º salário', 'P', 'irf'], ['072', 'Médias no 13º', 'P', 'irf'],
@@ -78,7 +79,7 @@ class Recibo {
     const soma = (k) => this.itens.filter((i) => i.tipo === k).reduce((s, i) => s + i.valor, 0), fgts = pct(bf, t.fgts);
     const enc = t.simples ? 0 : pct(bi, t.patronal) + pct(bi, t.rat) + pct(bi, t.terceiros);
     return {
-      col: col.id, nome: col.nome, cargo: col.cargo, setor: col.setor || 'Sem setor', matricula: col.matricula, salario: col.salario || 0,
+      col: col.id, nome: col.nome, cargo: col.cargo, setor: col.setor || 'Sem setor', rateio: col.rateio || null, matricula: col.matricula, salario: col.salario || 0,
       itens: this.itens.map(({ inc, ...i }) => ({ ...i, v: inc.includes('v') })), proventos: soma('P'), descontos: soma('D'), liquido: soma('P') - soma('D'),
       baseInss: bi, baseIrrf: br, baseFgts: bf, inss, irrf, fgts, encargos: enc, custo: soma('P') - this.itens.filter((i) => ['110', '111', '112', '142'].includes(i.cod)).reduce((s, i) => s + i.valor, 0) - this.itens.filter((i) => ['050', '030'].includes(i.cod)).reduce((s, i) => s + i.valor, 0) + fgts + enc, ...extra,
     };

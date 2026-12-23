@@ -40,7 +40,7 @@ export function AppProvider({ children }) {
   // Se o acesso mudar com a pessoa dentro, ela sai da tela que perdeu.
   useEffect(() => { if (eu && rota && !eu.perms.includes(rota.v) && !rota.col) ir(primeira(eu.perms)); }, [eu, rota, ir]);
   // Telas ao vivo se atualizam sozinhas, sem interromper quem está em um diálogo.
-  useEffect(() => { const t = setInterval(() => { if (fase === 'dentro' && !document.hidden && !dialogo && ['inicio', 'equipe', 'painel'].includes(rota?.v)) atualizar(); }, 60000); return () => clearInterval(t); }, [fase, dialogo, rota, atualizar]);
+  useEffect(() => { const t = setInterval(() => { if (fase === 'dentro' && !eu?.plataforma && !document.hidden && !dialogo && ['inicio', 'equipe', 'painel'].includes(rota?.v)) atualizar(); }, 60000); return () => clearInterval(t); }, [fase, eu, dialogo, rota, atualizar]);
 
   const partes = useCallback(() => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: eu.empresa.fuso, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(Date.now() + dif.current).map((x) => [x.type, x.value])), [eu]);
   const agora = useCallback(() => { const p = partes(); return diaNum(`${p.year}-${p.month}-${p.day}`) * DIA + +p.hour * 60 + +p.minute; }, [partes]);

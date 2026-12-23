@@ -3,12 +3,18 @@
 
 /** Tela: [id, nome, botões, opções]. `empresa`: só com alcance na empresa inteira. `fixa`: direito de todo colaborador. */
 export const MODULOS = [
-  { id: 'meu', nome: 'Meu espaço', telas: [['inicio', 'Hoje', [], { fixa: true }], ['espelho', 'Espelho', [], { fixa: true }], ['banco', 'Banco de horas'], ['pedidos', 'Solicitações'], ['escala', 'Minha escala'], ['holerites', 'Holerites'], ['mural', 'Mural']] },
+  { id: 'meu', nome: 'Meu espaço', telas: [['inicio', 'Hoje', [], { fixa: true }], ['espelho', 'Espelho', [], { fixa: true }], ['banco', 'Banco de horas'], ['pedidos', 'Solicitações'], ['escala', 'Minha escala'], ['familia', 'Meus dependentes'], ['holerites', 'Holerites'], ['mural', 'Mural']] },
   { id: 'pessoas', nome: 'Pessoas', telas: [
     ['painel', 'Visão geral'],
     ['colaboradores', 'Colaboradores', [['editar', 'Cadastrar e editar'], ['banco', 'Lançar no banco de horas']], { empresa: true }],
     ['ferias', 'Férias', [['pagar', 'Gerar recibo de férias', { empresa: true }]]],
+    ['dependentes', 'Dependentes', [['editar', 'Cadastrar, aprovar e mudar']], { empresa: true }],
     ['publicacoes', 'Comunicados', [['publicar', 'Publicar']], { empresa: true }]] },
+  { id: 'estrutura', nome: 'Estrutura', telas: [
+    ['empresas', 'Empresas', [['editar', 'Cadastrar e mudar']], { empresa: true }],
+    ['organograma', 'Organograma', [['editar', 'Mover caixas', { empresa: true }]]],
+    ['areas', 'Áreas', [['editar', 'Criar, mudar e excluir']], { empresa: true }],
+    ['centros', 'Centros de custo', [['editar', 'Criar e mudar']], { empresa: true }]] },
   { id: 'ponto', nome: 'Ponto', telas: [
     ['equipe', 'Equipe agora'],
     ['aprovacoes', 'Aprovações', [['ponto', 'Decidir ajustes e folgas'], ['rh', 'Ver e decidir atestados, licenças e férias']]],
@@ -16,7 +22,7 @@ export const MODULOS = [
     ['saldos', 'Saldos do mês'], ['alertas', 'Alertas da CLT'],
     ['jornadas', 'Jornadas', [['criar', 'Criar jornada']], { empresa: true }],
     ['locais', 'Locais de trabalho', [['editar', 'Adicionar e remover']], { empresa: true }],
-    ['regras', 'Regras e feriados', [['editar', 'Mudar regras e feriados'], ['empresa', 'Mudar dados da empresa']], { empresa: true }],
+    ['regras', 'Regras e feriados', [['editar', 'Mudar regras e feriados'], ['empresa', 'Mudar dados gerais']], { empresa: true }],
     ['fechamento', 'Fechamento', [['fechar', 'Fechar o mês'], ['reabrir', 'Reabrir o mês'], ['exportar', 'Baixar planilha']], { empresa: true }]] },
   { id: 'folha', nome: 'Folha', telas: [
     ['folha', 'Folha do mês', [['fechar', 'Fechar folha'], ['reabrir', 'Reabrir folha'], ['exportar', 'Baixar planilha']], { empresa: true }],
@@ -36,7 +42,7 @@ for (const m of MODULOS) for (const [id, nome, botoes = [], op = {}] of m.telas)
 }
 export const TODAS = [...CATALOGO.keys()];
 const FIXAS = TODAS.filter((p) => CATALOGO.get(p).fixa), MEU = TODAS.filter((p) => CATALOGO.get(p).meu);
-export const ESCOPOS = { proprio: 'Só os próprios dados', equipe: 'A equipe que gerencia', empresa: 'A empresa inteira' };
+export const ESCOPOS = { proprio: 'Só os próprios dados', equipe: 'A equipe que gerencia', empresa: 'Todos os colaboradores' };
 const NIVEL = { proprio: 0, equipe: 1, empresa: 2 };
 
 /** Deixa só o que faz sentido junto: botão exige a tela, tela da empresa exige alcance na empresa, externo não tem "Meu espaço". */
@@ -46,11 +52,13 @@ export function limpar({ escopo, perms }, externo = false) {
   return { escopo: e, perms: TODAS.filter((p) => { const c = CATALOGO.get(p); return tem.has(p) && (!c.tela || tem.has(c.tela)) && (c.meu ? !externo : e !== 'proprio' && (e === 'empresa' || !c.empresa)); }) };
 }
 
-const GESTOR = ['painel', 'ferias', 'equipe', 'aprovacoes', 'aprovacoes.ponto', 'escalas', 'escalas.editar', 'saldos', 'alertas'];
+const GESTOR = ['painel', 'ferias', 'organograma', 'equipe', 'aprovacoes', 'aprovacoes.ponto', 'escalas', 'escalas.editar', 'saldos', 'alertas'];
+export const ADMIN = 'admin';
 export const PADRAO = [
   { id: 'colaborador', nome: 'Colaborador', descricao: 'Registra o ponto e vê só os próprios dados.', escopo: 'proprio', perms: MEU },
   { id: 'gestor', nome: 'Gestor', descricao: 'Acompanha a equipe, aprova pedidos e monta escalas.', escopo: 'equipe', perms: [...MEU, ...GESTOR] },
-  { id: 'rh', nome: 'RH', descricao: 'Acesso total. Não pode ser reduzido, para ninguém ficar trancado do lado de fora.', escopo: 'empresa', perms: TODAS, travado: true },
+  { id: 'rh', nome: 'RH', descricao: 'Opera ponto, folha e cadastro. Não cria usuários nem muda acessos.', escopo: 'empresa', perms: TODAS.filter((p) => !['acessos.editar', 'acessos.perfis', 'empresas.editar'].includes(p)) },
+  { id: ADMIN, nome: 'Administrador', descricao: 'Acesso total. Cadastra os operadores e define o que cada um vê.', escopo: 'empresa', perms: TODAS, travado: true },
 ];
 
 const VER = ['equipe', 'saldos', 'alertas', 'fechamento'];
@@ -60,12 +68,15 @@ export const EXIGE = {
   inicio: ['inicio'], marcar: ['inicio'], assinar: ['espelho'], espelho: ['espelho', ...VER], comprovante: ['espelho', ...VER], banco: ['banco', ...VER], escala: ['escala'],
   opcoes: ['pedidos'], simularFolga: ['pedidos'], solicitar: ['pedidos'], cancelar: ['pedidos'], minhas: ['pedidos'], anexo: ['pedidos', 'aprovacoes.rh'],
   holerites: ['holerites'], cienteHolerite: ['holerites'], mural: ['mural'], cientePub: ['mural'], anexoPub: ['mural', 'publicacoes'],
+  meusDependentes: ['familia'], pedirDependente: ['familia'], cancelarDependente: ['familia'], anexoDependente: ['familia', 'dependentes'], dependentes: ['dependentes'], salvarDependente: ['dependentes.editar'], recusarDependente: ['dependentes.editar'],
   painel: ['painel'], colaboradores: ['colaboradores'], salvarColaborador: ['colaboradores.editar'], lancarBanco: ['colaboradores.banco'],
   controleFerias: ['ferias'], simularFerias: ['ferias.pagar'], pagarFerias: ['ferias.pagar'], publicacoes: ['publicacoes'], publicar: ['publicacoes.publicar'],
+  estrutura: ['organograma', 'areas'], moverUnidade: ['organograma.editar', 'areas.editar'], moverPessoa: ['organograma.editar'], salvarUnidade: ['areas.editar'], excluirUnidade: ['areas.editar'], centros: ['centros'], salvarCentro: ['centros.editar'],
   equipe: ['equipe'], fila: ['aprovacoes'], decidir: ['aprovacoes.ponto', 'aprovacoes.rh'], escalaEquipe: ['escalas'], trocar: ['escalas.editar'], saldos: ['saldos'], alertas: ['alertas'],
   jornadas: ['jornadas'], criarJornada: ['jornadas.criar'], locais: ['locais'], salvarLocal: ['locais.editar'], removerLocal: ['locais.editar'],
   regras: ['regras'], salvarRegras: ['regras.editar'], removerRegras: ['regras.editar'], salvarFeriado: ['regras.editar'], salvarEmpresa: ['regras.empresa'],
   fechamento: ['fechamento'], fecharMes: ['fechamento.fechar'], reabrirMes: ['fechamento.reabrir'],
+  empresas: ['empresas'], salvarEmpresaGrupo: ['empresas.editar'], resumoFolhas: ['folha'],
   folha: ['folha'], fecharFolha: ['folha.fechar'], reabrirFolha: ['folha.reabrir'], contratos: ['contratos'], salvarContrato: ['contratos.editar'], reajustar: ['contratos.reajustar'],
   lancamentosFolha: ['lancamentos'], lancarFolha: ['lancamentos.lancar'], encerrarLancamento: ['lancamentos.encerrar'],
   opcoesRescisao: ['rescisao'], simularRescisao: ['rescisao'], efetivarRescisao: ['rescisao.efetivar'], tabelas: ['tabelas'], salvarTabela: ['tabelas.editar'], criarRubrica: ['tabelas.verba'],
@@ -74,6 +85,8 @@ export const EXIGE = {
   novaSenha: ['acessos.senha'], encerrarSessoes: ['acessos.senha'],
 };
 
+/** Administrador, operador (vê algo além do próprio) ou colaborador. */
+export const tipoDe = (papel, perms) => (papel === ADMIN ? 'admin' : perms.some((p) => !CATALOGO.get(p).meu) ? 'operador' : 'colaborador');
 /** Quem administra acessos não concede nem altera mais do que ele mesmo tem. */
 export const cobre = (meu, outro) => NIVEL[outro.escopo] <= NIVEL[meu.escopo] && outro.perms.every((p) => CATALOGO.get(p).meu || meu.perms.includes(p));
 const mudanca = (a, b) => [...b.perms.filter((p) => !a.perms.includes(p)).map((p) => `+ ${CATALOGO.get(p).nome}`), ...a.perms.filter((p) => !b.perms.includes(p)).map((p) => `− ${CATALOGO.get(p).nome}`)].join('; ');
@@ -85,7 +98,7 @@ export function acoesAcessos({ L, M, exigir, texto }) {
       return {
         perfis: this.perfis().map((p) => ({ ...p, usos: contas.filter((c) => c.ativo && c.papel === p.id).length, podeMexer: !p.travado && cobre(meu, p) })),
         usuarios: contas.filter((c) => c.ativo).sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => ({
-          id: c.id, nome: c.nome, email: c.email, cargo: c.cargo, externo: !!c.externo, bloqueado: !!c.bloqueado, papel: this.perfil(c.papel).id, personalizado: !!c.acesso, ...this.acesso(c), podeMexer: c.id !== u.id && cobre(meu, this.acesso(c)),
+          id: c.id, nome: c.nome, email: c.email, cargo: c.cargo, externo: !!c.externo, bloqueado: !!c.bloqueado, papel: this.perfil(c.papel).id, personalizado: !!c.acesso, tipo: tipoDe(c.papel, this.acesso(c).perms), ...this.acesso(c), podeMexer: c.id !== u.id && cobre(meu, this.acesso(c)),
         })),
       };
     }),
@@ -93,7 +106,7 @@ export function acoesAcessos({ L, M, exigir, texto }) {
     salvarAcesso: M(function (u, p) {
       const velho = p.id ? this.gerirConta(u, p.id) : null, externo = velho ? !!velho.externo : true;
       exigir(this.perfis().some((x) => x.id === p.papel), 'Escolha o perfil.');
-      let c = { ...velho, papel: p.papel, bloqueado: !!p.bloqueado, acesso: p.acesso && p.papel !== 'rh' ? limpar(p.acesso, externo) : null };
+      let c = { ...velho, papel: p.papel, bloqueado: !!p.bloqueado, acesso: p.acesso && p.papel !== ADMIN ? limpar(p.acesso, externo) : null };
       if (externo) {
         const nome = texto(p.nome, 120), email = texto(p.email, 120).toLowerCase();
         exigir(nome.length > 2, 'Informe o nome completo.');
@@ -103,7 +116,7 @@ export function acoesAcessos({ L, M, exigir, texto }) {
       const novo = this.acesso(c);
       exigir(cobre(this.acesso(u), novo), 'Você só pode conceder acessos que também tem.', 403);
       exigir(novo.perms.length, 'Marque pelo menos uma tela. Usuário sem vínculo não tem as telas de Meu espaço.');
-      if (velho?.papel === 'rh' && (c.papel !== 'rh' || c.bloqueado)) this.restaRh(velho.id);
+      if (velho?.papel === ADMIN && (c.papel !== ADMIN || c.bloqueado)) this.restaAdmin(velho.id);
       this.db.por(externo ? 'externos' : 'colaboradores', c);
       this.auditar(u, velho ? 'Alterou acesso' : 'Cadastrou usuário', `${c.nome}: perfil ${this.perfil(c.papel).nome}${c.acesso ? ', personalizado' : ''}${c.bloqueado ? ', bloqueado' : ''}. ${mudanca(velho ? this.acesso(velho) : { perms: [] }, novo)}`);
       return { id: c.id };
@@ -111,7 +124,7 @@ export function acoesAcessos({ L, M, exigir, texto }) {
     salvarPerfil: M(function (u, p) {
       const velho = p.id ? this.perfis().find((x) => x.id === p.id) : null, meu = this.acesso(u), nome = texto(p.nome, 60);
       exigir(!p.id || velho, 'Perfil não encontrado.', 404);
-      exigir(!velho?.travado, 'O perfil RH tem sempre acesso total.');
+      exigir(!velho?.travado, 'O perfil Administrador tem sempre acesso total.');
       exigir(nome.length > 2, 'Dê um nome ao perfil.');
       exigir(!this.perfis().some((x) => x.id !== p.id && x.nome.toLowerCase() === nome.toLowerCase()), 'Já existe um perfil com este nome.');
       const novo = limpar(p);
