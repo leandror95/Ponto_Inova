@@ -75,7 +75,7 @@ const permitidas = () => MENU.filter((g) => g[1].includes(S.eu.papel)).flatMap((
 
 function moldura(conteudo) {
   const bt = ([v, n]) => h`<button data-a="ir" data-v="${v}" ${S.v === v ? h`aria-current="page"` : ''}>${n}${v === 'aprovacoes' && S.eu.pendencias ? h`<span class="num">${S.eu.pendencias}</span>` : ''}</button>`;
-  return h`${demo ? h`<div class="faixa"><span>Demonstração com empresa e pessoas fictícias. Ver como:</span><div>${[['c1', 'Colaboradora'], ['c2', 'Gestor'], ['c3', 'RH']].map(([id, n]) => h`<button data-a="trocarUsuario" data-id="${id}" aria-pressed="${S.eu.id === id}">${n}</button>`)}</div><button class="link" data-a="reiniciar">Recomeçar</button></div>` : ''}
+  return h`${demo ? h`<div class="faixa"><span>Demonstração<span class="lg"> com empresa e pessoas fictícias. Ver como:</span></span><div>${[['c1', 'Colaboradora'], ['c2', 'Gestor'], ['c3', 'RH']].map(([id, n]) => h`<button data-a="trocarUsuario" data-id="${id}" aria-pressed="${S.eu.id === id}">${n}</button>`)}</div><button class="link" data-a="reiniciar">Recomeçar</button></div>` : ''}
   <div class="app"><aside class="lado" id="menu"><div class="marca"><i></i>Ponto Inova</div>
   ${MENU.filter((g) => g[1].includes(S.eu.papel)).map((g) => h`<nav aria-label="${g[0]}"><h3>${g[0]}</h3>${g[2].map(bt)}</nav>`)}
   <div class="quem"><b>${S.eu.nome}</b>${S.eu.cargo}${demo ? '' : h`<br><button data-a="senha">Trocar senha</button><br><button data-a="sair">Sair</button>`}</div></aside>
@@ -165,8 +165,8 @@ const detalhe = (s) => (s.tipo === 'ajuste'
 V.escala = async () => {
   const de = segundaDe(S.eu.hoje), l = await api('escala', { de });
   return h`${topo('Minha escala', 'Quatro semanas a partir de hoje.')}
-  <div class="dias" aria-hidden="true">${[1, 2, 3, 4, 5, 6, 0].map((i) => h`<b>${SEM[i]}</b>`)}</div>
-  <div class="dias" style="margin-top:-18px">${l.map((d) => { const t = d.plano.tipo === 'trabalho' && !d.afastamento && !(d.feriado && !d.plano.doze); return h`<div class="${t ? '' : 'f'} ${d.data === S.eu.hoje ? 'h' : ''}"><b>${curta(d.data)}</b>${t ? h`${hora(d.plano.s)}<br>${hora(d.plano.e)}` : rotuloDia(d)}</div>`; })}</div>`;
+  <div class="dias cabd" aria-hidden="true">${[1, 2, 3, 4, 5, 6, 0].map((i) => h`<b>${SEM[i]}</b>`)}</div>
+  <div class="dias corpo">${l.map((d) => { const t = d.plano.tipo === 'trabalho' && !d.afastamento && !(d.feriado && !d.plano.doze); return h`<div class="${t ? '' : 'f'} ${d.data === S.eu.hoje ? 'h' : ''}"><b><span class="sem">${SEM[diaSemana(d.data)]} </span>${curta(d.data)}</b><span>${t ? h`${hora(d.plano.s)} <i>às</i> ${hora(d.plano.e)}` : rotuloDia(d)}</span></div>`; })}</div>`;
 };
 
 V.equipe = async () => {
