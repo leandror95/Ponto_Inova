@@ -3,9 +3,11 @@ import { abs, agoraEm, dataDe, dataValida, mesValido, somaDias, diaSemana, segun
 import { CAMPOS, LEGAIS, AFASTAMENTOS, vigencias, validarValores, feriadosNacionais } from './regras.js';
 import { planoDo, previsto, apurarPeriodo, extratoBanco, conferirSemana, mediaMensal, totais, inicioJanela } from './clt.js';
 import { sha256 } from './sha256.js';
+import { acoesSuite, distancia } from './suite.js';
 
 export class Erro extends Error { constructor(msg, status = 400) { super(msg); this.status = status; } }
 const exigir = (ok, msg, status) => { if (!ok) throw new Erro(msg, status); };
+const inicioDe = (c) => (c.inicioPonto > c.admissao ? c.inicioPonto : c.admissao);
 const texto = (s, n = 500) => String(s ?? '').trim().slice(0, n);
 const br = (d) => d.split('-').reverse().join('/');
 export const chaveMarcacao = (m, ant) => sha256([ant, m.nsr, m.col, m.t, m.utc, m.local ? `${m.local.lat},${m.local.lon}` : ''].join('|'));
@@ -32,7 +34,7 @@ export class Servico {
     };
     const fora = new Set(this.db.todos('tratamentos').filter((t) => t.tipo === 'desconsiderar').map((t) => t.marcacao));
     const marc = agrupa('marcacoes');
-    for (const [k, l] of marc) marc.set(k, l.filter((m) => !fora.has(m.id)).map((m) => ({ t: m.t, id: m.id, nsr: m.nsr, origem: 'original' })));
+    for (const [k, l] of marc) marc.set(k, l.filter((m) => !fora.has(m.id)).map((m) => ({ t: m.t, id: m.id, nsr: m.nsr, origem: 'original', local: m.local })));
     for (const t of this.db.todos('tratamentos')) {
       if (t.tipo !== 'incluir' || t.anulado) continue;
       if (!marc.has(t.col)) marc.set(t.col, []);
@@ -40,7 +42,7 @@ export class Servico {
     }
     for (const l of marc.values()) l.sort((a, b) => a.t - b.t);
     this.memo = {
-      chave, feriados, marc, jornadas: mapa('jornadas'), trocas: mapa('trocas'), afast: agrupa('afastamentos'),
+      chave, feriados, marc, jornadas: mapa('jornadas'), trocas: mapa('trocas'), afast: agrupa('afastamentos'), locais: this.db.todos('locais'),
       regrasEm: vigencias(this.db.todos('regras')), agora: this.agora(), calc: new Map(),
     };
     return this.memo;
@@ -51,7 +53,7 @@ export class Servico {
     const c = this.ctx();
     if (!c.calc.has(col.id)) {
       const ate = col.desligamento && col.desligamento < this.hoje() ? col.desligamento : this.hoje();
-      c.calc.set(col.id, col.admissao > ate ? [] : apurarPeriodo(col, col.admissao, ate, { ...c, marcacoes: c.marc.get(col.id) || [], afastamentos: c.afast.get(col.id) || [] }));
+      c.calc.set(col.id, inicioDe(col) > ate ? [] : apurarPeriodo(col, inicioDe(col), ate, { ...c, marcacoes: c.marc.get(col.id) || [], afastamentos: c.afast.get(col.id) || [] }));
     }
     return c.calc.get(col.id);
   }
@@ -97,6 +99,8 @@ export class Servico {
     if (!muda) return fn.call(this, u, params || {});
     try { return this.db.tx(() => fn.call(this, u, params || {})); } finally { this.v++; }
   }
+
+  chamarInterno(acao, u, p) { return ACOES[acao].fn.call(this, u, p); }
 
   // ---------- montagem de respostas ----------
   resumoCol(c) {
@@ -157,6 +161,11 @@ export class Servico {
     const out = [], c = this.ctx(), hoje = this.hoje();
     for (const col of this.equipe(u)) {
       for (const d of this.dias(col)) {
+        if (d.data.startsWith(mes) && c.locais.length) for (const m of d.registros) {
+          if (!m.local) continue;
+          const [l, m2] = c.locais.map((x) => [x, distancia(x, m.local)]).sort((a, b) => a[1] - a[0].raio - (b[1] - b[0].raio))[0];
+          if (m2 > l.raio) out.push({ cod: 'cerca', col: col.id, nome: col.nome, data: d.data, origem: 'ponto', msg: `Registro das ${hora(m.t)} feito a ${m2 >= 1000 ? `${(m2 / 1000).toFixed(1).replace('.', ',')} km` : `${m2} m`} de ${l.nome}.`, ref: 'Cerca virtual' });
+        }
         if (d.data.startsWith(mes)) for (const a of d.alertas) out.push({ ...a, col: col.id, nome: col.nome, data: d.data, origem: 'ponto' });
       }
       if (mes >= hoje.slice(0, 7)) {
@@ -202,7 +211,8 @@ const M = (fn) => ({ fn, muda: true });
 const ACOES = {
   // ---------- autoatendimento ----------
   eu: L(function (u) {
-    return { ...this.resumoCol(u), email: u.email, empresa: this.empresa(), hoje: this.hoje(), agora: this.agora(), ms: this.relogio(), pendencias: u.papel === 'colaborador' ? 0 : this.db.todos('solicitacoes').filter((s) => s.status === 'pendente' && this.podeDecidir(u, s)).length };
+    return { ...this.resumoCol(u), email: u.email, empresa: this.empresa(), hoje: this.hoje(), agora: this.agora(), ms: this.relogio(), pendencias: u.papel === 'colaborador' ? 0 : this.db.todos('solicitacoes').filter((s) => s.status === 'pendente' && this.podeDecidir(u, s)).length,
+      avisos: this.chamarInterno('mural', u).filter((p) => !p.ciente).length, holerites: this.chamarInterno('holerites', u).filter((x) => !x.ciente).length };
   }),
   inicio: L(function (u) {
     const d = this.diaAtual(u), r = this.ctx().regrasEm(this.hoje()), b = this.banco(u);
@@ -241,7 +251,7 @@ const ACOES = {
     const c = this.alvo(u, col);
     exigir(mesValido(mes), 'Mês inválido.');
     const feitos = new Map(this.dias(c).filter((d) => d.data.startsWith(mes)).map((d) => [d.data, d]));
-    const lista = [...dias(`${mes}-01`, fimDoMes(mes))].filter((d) => d >= c.admissao && (!c.desligamento || d <= c.desligamento)).map((d) => feitos.get(d) || { ...this.planoFuturo(c, d), futuro: true, tipo: 'futuro', marcacoes: [], registros: [], pares: [], alertas: [] });
+    const lista = [...dias(`${mes}-01`, fimDoMes(mes))].filter((d) => d >= inicioDe(c) && (!c.desligamento || d <= c.desligamento)).map((d) => feitos.get(d) || { ...this.planoFuturo(c, d), futuro: true, tipo: 'futuro', marcacoes: [], registros: [], pares: [], alertas: [] });
     const saude = u.id === c.id || u.papel === 'rh';
     return {
       col: { ...this.resumoCol(c), admissao: c.admissao }, mes, empresa: this.empresa(), fechado: this.db.um('fechamentos', mes)?.em || null, resumo: this.linhaMes(c, mes),
@@ -277,7 +287,7 @@ const ACOES = {
   solicitar: M(function (u, p) {
     const s = { id: this.id('s'), col: u.id, tipo: p.tipo, status: 'pendente', criado: this.agora(), motivo: texto(p.motivo) };
     if (p.tipo === 'ajuste') {
-      exigir(dataValida(p.data) && p.data <= this.hoje() && p.data >= u.admissao, 'Escolha uma data até hoje.');
+      exigir(dataValida(p.data) && p.data <= this.hoje() && p.data >= inicioDe(u), 'Escolha uma data até hoje.');
       this.aberto(p.data);
       const dia = this.dias(u).find((d) => d.data === p.data);
       const ini = inicioJanela(u, p.data, this.ctx());
@@ -435,7 +445,7 @@ const ACOES = {
     exigir(!p.gestor || (p.gestor !== p.id && this.col(p.gestor).papel !== 'colaborador'), 'Escolha um gestor válido.');
     const ativo = p.ativo !== false;
     const c = {
-      ...(velho || { id: this.id('c'), jornadas: [] }), nome, email, papel: p.papel, regime: p.regime, admissao: p.admissao, gestor: p.gestor || null,
+      ...(velho || { id: this.id('c'), jornadas: [], salarios: [] }), nome, email, papel: p.papel, regime: p.regime, admissao: p.admissao, gestor: p.gestor || null,
       cargo: texto(p.cargo, 80), setor: texto(p.setor, 80), matricula: texto(p.matricula, 20), ativo, desligamento: ativo ? null : velho?.desligamento || this.hoje(),
     };
     if (p.jornada) {
@@ -530,7 +540,7 @@ const ACOES = {
     this.so(u, 'rh');
     exigir(mesValido(mes), 'Mês inválido.');
     const f = this.db.um('fechamentos', mes);
-    const cols = this.db.todos('colaboradores').filter((c) => c.admissao <= fimDoMes(mes) && (!c.desligamento || c.desligamento >= `${mes}-01`));
+    const cols = this.db.todos('colaboradores').filter((c) => inicioDe(c) <= fimDoMes(mes) && (!c.desligamento || c.desligamento >= `${mes}-01`));
     return { mes, fechado: f && { em: f.em, por: f.por }, regras: this.ctx().regrasEm(fimDoMes(mes)), terminou: mes < this.hoje().slice(0, 7), linhas: f ? f.linhas : cols.map((c) => this.linhaMes(c, mes)).sort((a, b) => a.nome.localeCompare(b.nome)) };
   }),
   fecharMes: M(function (u, { mes, motivo }) {
@@ -546,6 +556,7 @@ const ACOES = {
   reabrirMes: M(function (u, { mes, motivo }) {
     this.so(u, 'rh');
     exigir(this.db.um('fechamentos', mes), 'Este mês não está fechado.');
+    exigir(!this.db.um('folhas', `${mes}|mensal`), 'A folha deste mês já foi fechada. Reabra a folha primeiro.');
     exigir(texto(motivo).length >= 5, 'Informe o motivo da reabertura.');
     this.db.tirar('fechamentos', mes);
     this.auditar(u, 'Reabriu o mês', `${mes}: ${motivo}`);
@@ -561,6 +572,8 @@ const ACOES = {
     return { total: ms.length, quebra, eventos: this.db.todos('auditoria').slice(-300).reverse() };
   }),
 };
+
+Object.assign(ACOES, acoesSuite({ L, M, exigir, texto }));
 
 function lerTurno({ s, e, bs, be }) {
   const o = { s: lerHora(s), e: lerHora(e) };

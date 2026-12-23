@@ -1,5 +1,6 @@
 import { api, demo } from './api.js';
 import { hora, hhmm, saldo, somaDias, somaMeses, diaSemana, diaNum, segundaDe, minDe, DIA } from './core/datas.js';
+import suite from './suite.js';
 
 // ---------- utilidades ----------
 class Cru { constructor(s) { this.s = s; } toString() { return this.s; } }
@@ -27,7 +28,7 @@ const TIPO = {
 };
 const ALERTA = {
   incompleto: 'Marcação faltando', falta: 'Falta', intervalo: 'Intervalo curto', intervalo_max: 'Intervalo longo', interjornada: 'Descanso entre jornadas', extra: 'Excesso de hora extra', maximo: 'Máximo diário',
-  repouso: 'Repouso', semanal: 'Limite semanal', sete: 'Sete dias seguidos', afastado: 'Marcação em afastamento', media: 'Média mensal', vence: 'Banco vencendo',
+  repouso: 'Repouso', semanal: 'Limite semanal', sete: 'Sete dias seguidos', afastado: 'Marcação em afastamento', media: 'Média mensal', vence: 'Banco vencendo', cerca: 'Fora do local',
 };
 const STATUS = { trabalhando: ['a', 'Trabalhando'], intervalo: ['b', 'Em intervalo'], atrasado: ['c', 'Sem entrada'], previsto: ['', 'Ainda não começou'], encerrado: ['', 'Encerrou'], folga: ['', 'De folga'], afastado: ['', 'Afastado'] };
 const PEDIDO = { pendente: ['b', 'Aguardando'], aprovada: ['a', 'Aprovada'], recusada: ['c', 'Recusada'], cancelada: ['', 'Cancelada'] };
@@ -66,21 +67,27 @@ function rotuloDia(d) {
 }
 
 // ---------- navegação ----------
-const MENU = [
-  ['Meu ponto', ['colaborador', 'gestor', 'rh'], [['inicio', 'Hoje'], ['espelho', 'Espelho'], ['banco', 'Banco de horas'], ['pedidos', 'Solicitações'], ['escala', 'Minha escala']]],
-  ['Gestão', ['gestor', 'rh'], [['equipe', 'Equipe agora'], ['aprovacoes', 'Aprovações'], ['escalas', 'Escalas'], ['saldos', 'Saldos do mês'], ['alertas', 'Alertas da CLT']]],
-  ['Recursos Humanos', ['rh'], [['colaboradores', 'Colaboradores'], ['jornadas', 'Jornadas'], ['fechamento', 'Fechamento'], ['regras', 'Regras e feriados'], ['auditoria', 'Auditoria']]],
+const APPS = [
+  ['meu', 'Meu espaço', [['', [['inicio', 'Hoje'], ['espelho', 'Espelho'], ['banco', 'Banco de horas'], ['pedidos', 'Solicitações'], ['escala', 'Minha escala'], ['holerites', 'Holerites'], ['mural', 'Mural']]]]],
+  ['pessoas', 'Pessoas', [['gestor rh', [['painel', 'Visão geral']]], ['rh', [['colaboradores', 'Colaboradores']]], ['gestor rh', [['ferias', 'Férias']]], ['rh', [['publicacoes', 'Comunicados e documentos'], ['auditoria', 'Auditoria']]]]],
+  ['ponto', 'Ponto', [['gestor rh', [['equipe', 'Equipe agora'], ['aprovacoes', 'Aprovações'], ['escalas', 'Escalas'], ['saldos', 'Saldos do mês'], ['alertas', 'Alertas da CLT']]], ['rh', [['jornadas', 'Jornadas'], ['locais', 'Locais de trabalho'], ['regras', 'Regras e feriados'], ['fechamento', 'Fechamento']]]]],
+  ['folha', 'Folha', [['rh', [['folha', 'Folha do mês'], ['contratos', 'Contratos e salários'], ['lancamentos', 'Lançamentos'], ['rescisao', 'Rescisão'], ['tabelas', 'Tabelas e encargos']]]]],
 ];
-const permitidas = () => MENU.filter((g) => g[1].includes(S.eu.papel)).flatMap((g) => g[2].map((x) => x[0]));
+const telasDe = (a) => a[2].filter(([p]) => !p || p.split(' ').includes(S.eu.papel)).flatMap((x) => x[1]);
+const meusApps = () => APPS.filter((a) => telasDe(a).length);
+const permitidas = () => meusApps().flatMap((a) => telasDe(a).map((t) => t[0]));
+const appDe = (v) => meusApps().find((a) => telasDe(a).some((t) => t[0] === v));
 
 function moldura(conteudo) {
-  const bt = ([v, n]) => h`<button data-a="ir" data-v="${v}" ${S.v === v ? h`aria-current="page"` : ''}>${n}${v === 'aprovacoes' && S.eu.pendencias ? h`<span class="num">${S.eu.pendencias}</span>` : ''}</button>`;
+  const app = appDe(S.v), apps = meusApps(), conta = { aprovacoes: S.eu.pendencias, holerites: S.eu.holerites, mural: S.eu.avisos };
+  const bt = ([v, n]) => h`<button data-a="ir" data-v="${v}" ${S.v === v ? h`aria-current="page"` : ''}>${n}${conta[v] ? h`<span class="num">${conta[v]}</span>` : ''}</button>`;
   return h`${demo ? h`<div class="faixa"><span>Demonstração<span class="lg"> com empresa e pessoas fictícias. Ver como:</span></span><div>${[['c1', 'Colaboradora'], ['c2', 'Gestor'], ['c3', 'RH']].map(([id, n]) => h`<button data-a="trocarUsuario" data-id="${id}" aria-pressed="${S.eu.id === id}">${n}</button>`)}</div><button class="link" data-a="reiniciar">Recomeçar</button></div>` : ''}
-  <div class="app"><aside class="lado" id="menu"><div class="marca"><i></i>Ponto Inova</div>
-  ${MENU.filter((g) => g[1].includes(S.eu.papel)).map((g) => h`<nav aria-label="${g[0]}"><h3>${g[0]}</h3>${g[2].map(bt)}</nav>`)}
+  <div class="app"><aside class="lado" id="menu"><div class="marca"><i></i>Inova</div>
+  ${apps.length > 1 ? h`<div class="apps" role="group" aria-label="Aplicativos">${apps.map((a) => h`<button data-a="ir" data-v="${telasDe(a)[0][0]}" aria-pressed="${a === app}">${a[1]}</button>`)}</div>` : ''}
+  <nav aria-label="${app[1]}">${telasDe(app).map(bt)}</nav>
   <div class="quem"><b>${S.eu.nome}</b>${S.eu.cargo}${demo ? '' : h`<br><button data-a="senha">Trocar senha</button><br><button data-a="sair">Sair</button>`}</div></aside>
   <main id="main">${conteudo}</main>
-  <nav class="pe" aria-label="Principal">${[['inicio', 'Hoje'], ['espelho', 'Espelho'], ['banco', 'Banco'], ['pedidos', 'Pedidos']].map(([v, n]) => h`<button data-a="ir" data-v="${v}" ${S.v === v ? h`aria-current="page"` : ''}>${n}</button>`)}<button data-a="menu" aria-controls="menu" aria-expanded="false">Menu${S.eu.pendencias ? h` <span class="num">${S.eu.pendencias}</span>` : ''}</button></nav></div>`;
+  <nav class="pe" aria-label="Principal">${[['inicio', 'Hoje'], ['espelho', 'Espelho'], ['pedidos', 'Pedidos'], ['holerites', 'Holerite']].map(([v, n]) => h`<button data-a="ir" data-v="${v}" ${S.v === v ? h`aria-current="page"` : ''}>${n}</button>`)}<button data-a="menu" aria-controls="menu" aria-expanded="false">Menu${S.eu.pendencias + S.eu.avisos ? h` <span class="num">${S.eu.pendencias + S.eu.avisos}</span>` : ''}</button></nav></div>`;
 }
 
 // ---------- telas ----------
@@ -316,7 +323,8 @@ function formCelula(c, data) {
 }
 
 // ---------- ações ----------
-const ir = (v, mais = {}) => { Object.assign(S, { v, col: null, filtro: null, aba: null, de: null, mes: S.eu.hoje.slice(0, 7) }, mais); try { history.replaceState(null, '', `#${v}`); } catch { /* moldura sem histórico */ } scrollTo(0, 0); return desenhar(); };
+const ir = (v, mais = {}) => {
+  S.extra = null; Object.assign(S, { v, col: null, filtro: null, aba: null, de: null, mes: S.eu.hoje.slice(0, 7) }, mais); try { history.replaceState(null, '', `#${v}`); } catch { /* moldura sem histórico */ } scrollTo(0, 0); return desenhar(); };
 const mudarMes = (n) => somaMeses(`${S.mes}-01`, n).slice(0, 7);
 const cid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 const localizar = () => new Promise((ok) => (S.eu.empresa.local && navigator.geolocation ? navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lon: p.coords.longitude }), () => ok(null), { timeout: 6000 }) : ok(null)));
@@ -327,7 +335,7 @@ async function marcar(id = cid()) {
   recibo(c, 'Ponto registrado');
 }
 const ACAO = {
-  ir: (d) => ir(d.v),
+  ir: (d) => ir(d.v, d.m ? { mes: d.m } : {}),
   menu: (d, b) => { const a = $('#menu').classList.toggle('ab'); b.setAttribute('aria-expanded', a); },
   marcar: (d) => { const id = cid(); return d.ult && agora() - +d.ult < 3 ? perguntar('Registrar de novo?', `Você já registrou às ${hora(+d.ult)}. Um segundo registro muda a sequência de entrada e saída do dia.`, 'Registrar mesmo assim', () => marcar(id)) : marcar(id); },
   recibo: async (d) => (d.id ? recibo(await api('comprovante', { id: d.id })) : avisar('Este horário entrou por ajuste e não tem comprovante de registro.')),
@@ -345,6 +353,9 @@ const ACAO = {
   recusar: (d) => perguntar('Recusar pedido', 'O colaborador verá a sua explicação.', 'Recusar pedido', async (f) => { await api('decidir', { id: d.id, ok: false, resposta: f.motivo }); avisar('Pedido recusado.'); await atualizarEu(); }, 'Por que está recusando?'),
   anexo: async (d) => {
     const a = await api('anexo', { id: d.id });
+    return ACAO.abrirArquivo(a);
+  },
+  abrirArquivo: (a) => {
     if (a.dados.startsWith('data:image/')) return abrir(a.nome, h`<img src="${a.dados}" alt="Anexo" style="max-width:100%"><div class="acoes"><button data-a="fecharDlg">Fechar</button></div>`, true);
     if (demo) return avisar('PDF anexado. A abertura funciona na versão instalada.');
     baixar(new Blob([Uint8Array.from(atob(a.dados.split(',')[1]), (c) => c.charCodeAt(0))], { type: 'application/pdf' }), a.nome);
@@ -367,7 +378,7 @@ const ACAO = {
   imprimir: () => print(),
   sair: async () => { await api('sair'); telaEntrar(); },
   senha: () => abrir('Trocar senha', formSenha()),
-  trocarUsuario: async (d) => { await api('_usuario', { id: d.id }); await atualizarEu(); return ir({ c1: 'inicio', c2: 'equipe', c3: 'fechamento' }[d.id]); },
+  trocarUsuario: async (d) => { await api('_usuario', { id: d.id }); await atualizarEu(); return ir({ c1: 'inicio', c2: 'painel', c3: 'painel' }[d.id]); },
   reiniciar: async () => { await api('_reiniciar'); await atualizarEu(); return ir('inicio'); },
 };
 const formSenha = () => h`<form data-f="senha"><label>Senha atual<input type="password" name="atual" autocomplete="current-password" required></label><label>Nova senha<input type="password" name="nova" autocomplete="new-password" minlength="8" required></label><p class="erro" role="alert"></p><div class="acoes"><button class="pri">Trocar senha</button></div></form>`;
@@ -381,10 +392,8 @@ const FORM = {
   confirma: async (f) => { await S.confirma(f); if (!dlg.querySelector('.recibo')) { dlg.close(); await desenhar(); } },
   ajuste: async (f, fd) => { await api('solicitar', { tipo: 'ajuste', data: f.data, incluir: fd.getAll('incluir').filter(Boolean), remover: fd.getAll('remover'), motivo: f.motivo }); fim('Ajuste enviado.'); },
   afastar: async (f) => {
-    const a = f.anexo?.size && !$('#af-an-l').hidden ? f.anexo : null;
-    if (a && a.size > 2_000_000) throw new Error('O arquivo tem mais de 2 MB. Envie uma versão menor.');
-    const dados = a && await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(a); });
-    await api('solicitar', { tipo: f.tipo, de: f.de, ate: f.tipo === 'comparecimento' ? f.de : f.ate, horas: f.horas, motivo: f.motivo, anexo: a ? { nome: a.name, dados } : null });
+    const anexo = $('#af-an-l').hidden ? null : await lerArquivo(f.anexo);
+    await api('solicitar', { tipo: f.tipo, de: f.de, ate: f.tipo === 'comparecimento' ? f.de : f.ate, horas: f.horas, motivo: f.motivo, anexo });
     fim('Solicitação enviada.');
   },
   celula: async (f) => { const r = await api('trocar', f); fim(r.avisos.length ? `Dia salvo com alerta: ${r.avisos[0].msg}` : 'Dia salvo.'); },
@@ -400,6 +409,12 @@ const FORM = {
   regras: async (f, fd) => { await api('salvarRegras', { de: f._de, motivo: f._motivo, valores: mudancas(f, fd) }); fim(`Regras salvas. Valem a partir de ${br(f._de)}.`); },
   empresa: async (f, fd) => { await api('salvarEmpresa', { ...f, local: fd.has('local') }); await atualizarEu(); fim('Dados da empresa salvos.'); },
 };
+async function lerArquivo(a) {
+  if (!a?.size) return null;
+  if (a.size > 2_000_000) throw new Error('O arquivo tem mais de 2 MB. Envie uma versão menor.');
+  const dados = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(a); });
+  return { nome: a.name, dados };
+}
 function mudancas(f, fd) {
   const v = {};
   for (const c of S.dados.campos) {
@@ -428,7 +443,8 @@ async function desenhar(manter) {
   const n = ++vez;
   if (!permitidas().includes(S.v)) S.v = 'inicio';
   S.mes ||= S.eu.hoje.slice(0, 7);
-  const c = await V[S.v]();
+  const [c] = await Promise.all([V[S.v](), manter || !S.pronto ? null : atualizarEu()]);
+  S.pronto = true;
   if (n !== vez) return;
   const foco = manter && document.activeElement?.dataset?.a;
   const sc = $('.scroll')?.scrollLeft;
@@ -440,7 +456,7 @@ async function desenhar(manter) {
 function telaEntrar(trocar) {
   S.eu = null;
   $('#app').innerHTML = h`<div class="entrar">${trocar ? h`<form data-f="senha"><h1>Crie sua senha</h1><p>Esta senha é provisória. Escolha uma nova para continuar.</p><label>Senha provisória<input type="password" name="atual" autocomplete="current-password" required></label><label>Nova senha, com 8 caracteres ou mais<input type="password" name="nova" autocomplete="new-password" minlength="8" required></label><p class="erro" role="alert"></p><button class="bater">Salvar senha</button></form>`
-    : h`<form data-f="entrar"><h1>Ponto Inova</h1><label>E-mail<input type="email" name="email" autocomplete="username" required></label><label>Senha<input type="password" name="senha" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="bater">Entrar</button></form>`}</div>`.s;
+    : h`<form data-f="entrar"><h1>Inova</h1><label>E-mail<input type="email" name="email" autocomplete="username" required></label><label>Senha<input type="password" name="senha" autocomplete="current-password" required></label><p class="erro" role="alert"></p><button class="bater">Entrar</button></form>`}</div>`.s;
 }
 function falhou(e, form) {
   if (e.status === 401 && S.eu) { if (dlg.open) dlg.close(); telaEntrar(); }
@@ -474,6 +490,8 @@ document.addEventListener('change', (ev) => {
   }
 });
 addEventListener('hashchange', () => { const v = location.hash.slice(1); if (S.eu && v !== S.v && permitidas().includes(v)) ir(v).catch(falhou); });
+
+suite({ h, S, V, ACAO, FORM, api, demo, $, topo, tabela, vazio, estado, seletorMes, abrir, rodape, perguntar, avisar, fim, desenhar, baixar, lerArquivo, nomeMes, br, quando, plural, hhmm, sal, somaDias, somaMeses, diaNum });
 
 async function iniciar() {
   await atualizarEu();

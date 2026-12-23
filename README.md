@@ -1,6 +1,6 @@
-# Ponto Inova
+# Inova RH
 
-Controle de ponto com autoatendimento para o colaborador e painel para gestores e RH. As regras da CLT são parâmetros com data de vigência, editáveis pelo RH.
+Suíte de RH com três apps no mesmo login e cadastro: **Ponto**, **Folha** e **Pessoas**. As regras da CLT e as tabelas da folha são parâmetros com data de vigência, editáveis pelo RH.
 
 Precisa só do Node.js 22.13 ou mais novo. Não há dependências para instalar.
 
@@ -33,7 +33,20 @@ Testes: `npm test`. Demonstração estática em `dist/`: `npm run build:demo`.
 - **Gestor:** acompanha a equipe ao vivo, aprova ajustes e folgas do banco, monta escalas e recebe alertas. Não vê o motivo nem o anexo de atestados.
 - **RH:** tudo isso para toda a empresa, mais cadastro, jornadas, regras, feriados, lançamentos no banco, fechamento, CSV para a folha e auditoria.
 
-Ninguém aprova o próprio pedido.
+Ninguém aprova o próprio pedido. Só o RH vê salários; cada pessoa vê os próprios holerites.
+
+## Apps
+
+- **Ponto:** registro, espelho, banco de horas, escalas, aprovações, alertas da CLT, cerca virtual, jornadas, regras e fechamento.
+- **Folha:** folha mensal, adiantamento, 13º em duas parcelas, férias, rescisão com simulação, contratos e histórico de salário, reajuste coletivo, lançamentos parcelados, verbas próprias, tabelas por vigência, guias para conferência e CSV.
+- **Pessoas:** indicadores, colaboradores, controle de férias, comunicados e documentos com ciência, auditoria.
+
+## Folha
+
+- Cálculo em `core/folha.js` (funções puras, em centavos); fluxos em `core/suite.js`; telas em `public/suite.js`.
+- A folha mensal só fecha com o ponto do mês fechado. Com a folha fechada, o ponto não reabre.
+- Tabelas de 2026 já cadastradas. **Cadastre as de 2027 em Tabelas e encargos** quando forem publicadas; o sistema avisa enquanto faltarem.
+- As guias são para conferência. O recolhimento oficial depende do eSocial, da DCTFWeb e do FGTS Digital, que não estão integrados.
 
 ## Como o cálculo funciona
 
@@ -50,5 +63,6 @@ Ninguém aprova o próprio pedido.
 
 - **Portaria MTP 671/2021:** o sistema não está homologado como REP-P. Faltam o registro no INPI, os arquivos AFD e AEJ no leiaute oficial, o CPF no cadastro e o comprovante em PDF com assinatura eletrônica.
 - **Validação jurídica:** confira os parâmetros com o jurídico e a sua convenção coletiva. A EC 141/2026 foi parametrizada a partir de fontes secundárias, e há ações sobre ela no STF.
-- **Fora do escopo atual:** cálculo em reais, regras de menores de 18 anos, regras diferentes por sindicato na mesma empresa, estabilidades e verbas rescisórias. O repouso perdido por falta é só sinalizado no CSV.
+- **Fora do escopo atual:** eSocial, arquivo bancário CNAB, PLR, pensão calculada por percentual, férias coletivas, regras de menores de 18 anos, regras diferentes por sindicato na mesma empresa e estabilidades.
+- **Folha:** valide verbas, incidências e tabelas com um contador antes do primeiro pagamento. As tabelas vieram de fontes secundárias.
 - O servidor foi pensado para um único processo por banco de dados.

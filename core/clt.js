@@ -249,11 +249,12 @@ export function mediaMensal(col, mes, ctx) {
 }
 
 export function totais(ds) {
-  const t = { previsto: 0, trabalhado: 0, noturno: 0, he50: 0, he100: 0, desconto: 0, banco: 0, abonado: 0, intervaloDevido: 0, interjornadaDevida: 0, faltas: 0, incompletos: 0, repousosPerdidos: 0 };
+  const t = { previsto: 0, trabalhado: 0, noturno: 0, he50: 0, he100: 0, desconto: 0, banco: 0, abonado: 0, intervaloDevido: 0, interjornadaDevida: 0, faltas: 0, incompletos: 0, repousosPerdidos: 0, atraso: 0, faltaMin: 0 };
   const semanas = new Set();
   for (const d of ds) {
     if (!d.fechado) continue;
     for (const k of ['previsto', 'trabalhado', 'noturno', 'he50', 'he100', 'desconto', 'banco', 'abonado', 'intervaloDevido', 'interjornadaDevida']) t[k] += d[k];
+    t[d.falta ? 'faltaMin' : 'atraso'] += d.desconto;
     if (d.falta) { t.faltas++; semanas.add(segundaDe(d.data)); }
     if (d.situacao === 'incompleto') t.incompletos++;
   }

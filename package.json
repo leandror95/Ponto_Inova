@@ -1,7 +1,7 @@
 {
   "name": "ponto-inova",
   "version": "1.0.0",
-  "description": "Controle de ponto com autoatendimento, banco de horas e regras da CLT parametrizáveis",
+  "description": "Suíte de RH: ponto, folha e pessoas",
   "type": "module",
   "private": true,
   "engines": { "node": ">=22.13" },

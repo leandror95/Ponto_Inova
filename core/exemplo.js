@@ -27,6 +27,11 @@ export function dadosExemplo(ms = Date.now()) {
 
   const EC = '2026-12-16', virou = hoje >= EC && ini < EC;
   const loja = virou ? [{ de: ini, jornada: 'j2' }, { de: EC, jornada: 'j3' }] : [{ de: ini, jornada: 'j3' }];
+  // admissão, salário, dependentes de IR, filhos até 14 anos, custo do vale, férias já gozadas
+  const ano = +hoje.slice(0, 4);
+  const folha = [['-03-16', 3, 580000, 1, 1, 22000, 60], ['-08-01', 6, 1240000, 2, 1, 0, 180], ['-02-10', 5, 890000, 0, 0, 0, 150], ['-05-06', 2, 215000, 1, 2, 26000, 30], ['-01-20', 2, 215000, 0, 0, 26000, 0], ['-09-12', 4, 298000, 2, 2, 24000, 120],
+    ['-12-03', 3, 264000, 0, 0, 24000, 60], ['-07-15', 2, 242000, 1, 1, 26000, 30], ['-04-22', 1, 242000, 0, 0, 26000, 0], ['-10-05', 1, 208000, 0, 0, 28000, 0], ['-06-17', 1, 340000, 0, 0, 22000, 0], ['-02-03', 0, 365000, 0, 0, 22000, 0]]
+    .map(([d, a, s, dependentes, filhos, vt, feriasGozadas], i) => { let admissao = `${ano - a}${d}`; if (admissao > ini) admissao = `${ano - a - 1}${d}`; return { admissao, dependentes, filhos, vt, feriasGozadas, adiantamento: i !== 1, periculosidade: i === 7 || i === 8, salarios: [{ de: admissao, valor: s, motivo: 'Admissão' }] }; });
   const J = (j) => [{ de: ini, jornada: j, ancora: ini }];
   [
     ['Ana Beatriz Lima', 'Analista financeira', 'Administrativo', 'colaborador', 'c2', J('j1')],
@@ -42,7 +47,7 @@ export function dadosExemplo(ms = Date.now()) {
     ['Igor Santana', 'Assistente de compras', 'Administrativo', 'colaborador', 'c2', J('j1')],
     ['Júlia Freitas', 'Assistente de marketing', 'Administrativo', 'colaborador', 'c3', J('j1')],
   ].forEach(([nome, cargo, setor, papel, gestor, jornadas], i) => db.por('colaboradores', {
-    id: `c${i + 1}`, nome, cargo, setor, papel, gestor, jornadas, matricula: String(1001 + i), ativo: true, admissao: ini, desligamento: null,
+    id: `c${i + 1}`, nome, cargo, setor, papel, gestor, jornadas, matricula: String(1001 + i), ativo: true, inicioPonto: ini, ...folha[i], desligamento: null,
     regime: ['Bruno Tavares', 'Helena Castro'].includes(nome) ? 'pagamento' : 'banco',
     email: `${nome.split(' ')[0].normalize('NFD').replace(/[^a-zA-Z]/g, '').toLowerCase()}@aurora.exemplo`,
   }));
@@ -76,7 +81,7 @@ export function dadosExemplo(ms = Date.now()) {
   lista.sort((a, b) => a.t - b.t);
   let ant = '';
   lista.forEach((l, i) => {
-    const m = { id: `m${i + 1}`, nsr: i + 1, ...l, utc: new Date((l.t + 180) * 6e4).toISOString(), cid: null };
+    const m = { id: `m${i + 1}`, nsr: i + 1, ...l, ...(l.col === 'c7' && l.t > agora - 14400 ? { local: i % 37 ? { lat: -23.55071, lon: -46.63298 } : { lat: -23.56142, lon: -46.65588 } } : {}), utc: new Date((l.t + 180) * 6e4).toISOString(), cid: null };
     m.hash = ant = chaveMarcacao(m, ant);
     db.por('marcacoes', m);
   });
@@ -88,6 +93,20 @@ export function dadosExemplo(ms = Date.now()) {
   const rh = db.um('colaboradores', 'c3'), m0 = ini.slice(0, 7);
   db.por('fechamentos', { id: m0, em: abs(somaDias(fimDoMes(m0), 4), 600), por: rh.nome, motivo: '', linhas: sv.chamar('c3', 'fechamento', { mes: m0 }).linhas });
 
+  const rhf = (acao, p) => sv.chamar('c3', acao, p);
+  const L = (col, rubrica, valor, parcelas, obs = '') => rhf('lancarFolha', { col, rubrica, valor, de: m0, parcelas, obs });
+  for (const c of ['c1', 'c2', 'c3', 'c11']) L(c, '122', 18900, 0);
+  L('c6', '130', 24500, 24, 'Consignado'); L('c4', '131', 32000, 0); L('c5', '041', 15000, 0, 'Quebra de caixa');
+  rhf('fecharFolha', { mes: m0, tipo: 'adiantamento' });
+  rhf('fecharFolha', { mes: m0, tipo: 'mensal' });
+  const m1 = somaMeses(ini, 1).slice(0, 7);
+  rhf('fecharFolha', { mes: m1, tipo: 'adiantamento' });
+  if (hoje.slice(5, 7) === '12') rhf('fecharFolha', { mes: m1, tipo: 'decimo1' });
+  db.por('locais', { id: 'g1', nome: 'Loja Centro', lat: -23.55052, lon: -46.63331, raio: 150 });
+  rhf('publicar', { titulo: 'Recesso de fim de ano', texto: 'O administrativo para nos dias 24 e 31 às 12h. A loja segue a escala publicada.', para: 'todos', exige: false });
+  rhf('publicar', { titulo: 'Política de uso de celular', texto: 'O uso do celular pessoal na área de vendas fica restrito aos intervalos. Leia e confirme a ciência.', para: 'todos', exige: true });
+  rhf('publicar', { titulo: 'Treinamento de caixa', texto: 'Treinamento do novo sistema de caixa na primeira terça do mês, às 14h, na sala de reunião.', para: 'setor', alvo: 'Loja', exige: true });
+  for (const c of ['c4', 'c6', 'c8', 'c9']) sv.chamar(c, 'cientePub', { id: 'p2' });
   const pedir = (col, p) => { try { sv.chamar(col, 'solicitar', p); } catch { /* data sem expediente nesta semana */ } };
   const prox = (n) => { let d = somaDias(hoje, n); while ([0, 1, 5, 6].includes(diaSemana(d)) || fer.has(d) || fer.has(somaDias(d, 1)) || fer.has(somaDias(d, 2))) d = somaDias(d, 1); return d; };
   pedir('c11', { tipo: 'ajuste', data: util(1), incluir: ['07:30'], motivo: 'Cheguei antes para receber fornecedor e esqueci de registrar.' });
