@@ -23,6 +23,7 @@ export const MODULOS = [
     ['jornadas', 'Cadastro de escalas', [['criar', 'Cadastrar, importar e excluir'], ['vincular', 'Vincular colaboradores']], { empresa: true }],
     ['locais', 'Locais de trabalho', [['editar', 'Adicionar e remover']], { empresa: true }],
     ['regras', 'Regras e feriados', [['editar', 'Mudar regras e feriados'], ['empresa', 'Mudar dados gerais']], { empresa: true }],
+    ['extras', 'Banco de horas e extras', [['editar', 'Mudar banco e desdobramento']], { empresa: true }],
     ['fechamento', 'Fechamento', [['fechar', 'Fechar o mês'], ['reabrir', 'Reabrir o mês'], ['exportar', 'Baixar planilha']], { empresa: true }]] },
   { id: 'folha', nome: 'Folha', telas: [
     ['folha', 'Folha do mês', [['fechar', 'Fechar folha'], ['reabrir', 'Reabrir folha'], ['exportar', 'Baixar planilha']], { empresa: true }],
@@ -76,7 +77,7 @@ export const EXIGE = {
   estrutura: ['organograma', 'areas'], moverUnidade: ['organograma.editar', 'areas.editar'], moverPessoa: ['organograma.editar'], salvarUnidade: ['areas.editar'], excluirUnidade: ['areas.editar'], centros: ['centros'], salvarCentro: ['centros.editar'],
   equipe: ['equipe'], fila: ['aprovacoes'], decidir: ['aprovacoes.ponto', 'aprovacoes.rh'], escalaEquipe: ['escalas'], trocar: ['escalas.editar'], conferirEscalas: ['escalas.importar'], importarEscalas: ['escalas.importar'], exportarEscala: ['escalas.importar'], conferirJornadas: ['jornadas.criar'], importarJornadas: ['jornadas.criar'], saldos: ['saldos'], alertas: ['alertas'],
   jornadas: ['jornadas'], criarJornada: ['jornadas.criar'], excluirJornada: ['jornadas.criar'], vincularJornada: ['jornadas.vincular', 'colaboradores.editar'], locais: ['locais'], salvarLocal: ['locais.editar'], removerLocal: ['locais.editar'],
-  regras: ['regras'], salvarRegras: ['regras.editar'], removerRegras: ['regras.editar'], salvarFeriado: ['regras.editar'], salvarEmpresa: ['regras.empresa'],
+  regras: ['regras', 'extras'], salvarRegras: ['regras.editar', 'extras.editar'], removerRegras: ['regras.editar'], salvarFeriado: ['regras.editar'], salvarEmpresa: ['regras.empresa'],
   fechamento: ['fechamento'], fecharMes: ['fechamento.fechar'], reabrirMes: ['fechamento.reabrir'],
   empresas: ['empresas'], salvarEmpresaGrupo: ['empresas.editar'], resumoFolhas: ['folha'],
   folha: ['folha'], fecharFolha: ['folha.fechar'], reabrirFolha: ['folha.reabrir'], contratos: ['contratos'], salvarContrato: ['contratos.editar'], reajustar: ['contratos.reajustar'],
