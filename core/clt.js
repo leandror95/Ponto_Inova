@@ -11,7 +11,8 @@ export function planoDo(col, data, { jornadas, trocas }) {
     doze = jor.tipo === '12x36';
     base = doze
       ? ((diaNum(data) - diaNum(hist.ancora || hist.de)) % 2 === 0 ? { tipo: 'trabalho', ...jor.turno } : { tipo: 'dsr' })
-      : jor.dias[diaSemana(data)];
+      : jor.tipo === 'ciclo' ? jor.dias[(((diaNum(data) - diaNum(hist.ancora || hist.de)) % jor.dias.length) + jor.dias.length) % jor.dias.length]
+        : jor.dias[diaSemana(data)];
   }
   const p = troca || base || { tipo: 'folga' };
   if (p.tipo !== 'trabalho') return { tipo: p.tipo, doze, troca: !!troca };

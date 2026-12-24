@@ -133,7 +133,7 @@ test('folha por empresa: cada CNPJ calcula, fecha e reabre sozinho, com os próp
   assert.ok(rh('resumoFolhas', p).lista.every((e) => /Feche o ponto/.test(e.impede)));
   rh('fecharMes', { mes: '2026-11', motivo: 'Conferido' });
   rh('fecharFolha', { ...p, empresa: 'm2' });
-  const r = rh('resumoFolhas', p).lista; assert.deepEqual(r.map((e) => [e.id, !!e.fechada, e.impede]), [['m2', true, null], ['m1', false, null]]);
+  const r = rh('resumoFolhas', p).lista; assert.deepEqual(r.map((e) => [e.id, !!e.fechada, e.impede]), [['m1', false, null], ['m2', true, null]]);
   assert.equal(rh('folha', { ...p, empresa: 'm1' }).fechada, null);
   assert.throws(() => rh('reabrirMes', { mes: '2026-11', motivo: 'Correção' }), /já foi fechada/);
   assert.equal(s.chamar('c8', 'holerites').find((h) => h.mes === '2026-11' && h.tipo === 'mensal').empresa, 'Aurora Segurança e Logística Ltda.');

@@ -19,7 +19,7 @@ const de = (carregar, nome) => lazy(() => carregar().then((m) => ({ default: m[n
 const P = () => import('@/telas/ponto'), F = () => import('@/telas/folha'), G = () => import('@/telas/pessoas'), A = () => import('@/telas/acessos'), E = () => import('@/telas/estrutura'), L = () => import('@/telas/plataforma'), D = () => import('@/telas/dependentes');
 const TELAS = {
   inicio: Meu.Inicio, espelho: Meu.Espelho, banco: Meu.Banco, pedidos: Meu.Pedidos, escala: Meu.Escala, holerites: Meu.Holerites, mural: Meu.Mural,
-  equipe: de(P, 'Equipe'), aprovacoes: de(P, 'Aprovacoes'), escalas: de(P, 'Escalas'), saldos: de(P, 'Saldos'), alertas: de(P, 'Alertas'), jornadas: de(P, 'Jornadas'), locais: de(P, 'Locais'), regras: de(P, 'Regras'), fechamento: de(P, 'Fechamento'),
+  equipe: de(P, 'Equipe'), aprovacoes: de(P, 'Aprovacoes'), escalas: de(P, 'Escalas'), saldos: de(P, 'Saldos'), alertas: de(P, 'Alertas'), jornadas: de(() => import('@/telas/escalas'), 'CadastroEscalas'), locais: de(P, 'Locais'), regras: de(P, 'Regras'), fechamento: de(P, 'Fechamento'),
   painel: de(G, 'Visao'), colaboradores: de(G, 'Colaboradores'), ferias: de(G, 'Ferias'), publicacoes: de(G, 'Publicacoes'), auditoria: de(G, 'Auditoria'), acessos: de(A, 'Acessos'), organograma: de(() => import('@/telas/organograma'), 'Organograma'), areas: de(E, 'Areas'), centros: de(E, 'Centros'), empresas: de(E, 'Empresas'), clientes: de(L, 'Clientes'), plataforma: de(L, 'Equipe'), dependentes: de(D, 'Dependentes'), familia: de(D, 'MeusDependentes'),
   folha: de(F, 'Folha'), contratos: de(F, 'Contratos'), lancamentos: de(F, 'Lancamentos'), rescisao: de(F, 'Rescisao'), tabelas: de(F, 'Tabelas'), verbas: de(() => import('@/telas/verbas'), 'Verbas'),
 };

@@ -157,7 +157,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
       const c = f ? { linhas: f.linhas, semSalario: [], tabela: f.tabela } : calcular(this, m, tipo, emp), z = (k) => c.linhas.reduce((n, l) => n + l[k], 0);
       const avulsos = tipo === 'mensal' ? folhas(this, (x) => x.mes === m && x.empresa === emp.id && ['ferias', 'rescisao'].includes(x.tipo)) : [];
       return {
-        mes: m, tipo, empresa: { id: emp.id, nome: emp.nome, cnpj: emp.cnpj, simples: !!tab(this, fimDoMes(m), emp).simples }, titulo: TIPOS[tipo], fechada: f && { em: f.em, por: f.por }, pontoFechado, ...c, anoTabela: +c.tabela.slice(0, 4) < +m.slice(0, 4),
+        id: f?.id || null, mes: m, tipo, empresa: { id: emp.id, nome: emp.nome, cnpj: emp.cnpj, simples: !!tab(this, fimDoMes(m), emp).simples }, titulo: TIPOS[tipo], fechada: f && { em: f.em, por: f.por }, pontoFechado, ...c, anoTabela: +c.tabela.slice(0, 4) < +m.slice(0, 4),
         totais: Object.fromEntries(['proventos', 'descontos', 'liquido', 'inss', 'irrf', 'fgts', 'encargos', 'custo'].map((k) => [k, z(k)])), venc: vencimentos(m, this.ctx().feriados),
         avulsos: avulsos.map((x) => ({ ...recibo(this, x, x.linhas[0]), itens: x.linhas[0].itens })),
         cientes: f ? c.linhas.filter((l) => this.db.um('ciencias', `${f.id}#${l.col}`)).length : 0,
@@ -288,8 +288,8 @@ export function acoesSuite({ L, M, exigir, texto }) {
       }).sort((a, b) => (a.limite || '9').localeCompare(b.limite || '9'));
       const ids = new Set(linhas.map((l) => l.id));
       return {
-        linhas, marcadas: this.db.todos('afastamentos').filter((a) => a.tipo === 'ferias' && ids.has(a.col) && a.ate >= somaDias(hoje, -30)).sort((a, b) => a.de.localeCompare(b.de))
-          .map((a) => ({ ...a, nome: this.col(a.col).nome, pagarAte: somaDias(a.de, -2), pago: this.db.todos('folhas').some((f) => f.ref === a.id) })), podePagar: this.pode(u, 'ferias.pagar'),
+        linhas, marcadas: this.db.todos('afastamentos').filter((a) => a.tipo === 'ferias' && ids.has(a.col) && a.ate >= somaDias(hoje, -365)).filter((a) => a.ate >= somaDias(hoje, -30) || this.db.todos('folhas').some((f) => f.ref === a.id)).sort((a, b) => a.de.localeCompare(b.de))
+          .map((a) => ({ ...a, nome: this.col(a.col).nome, pagarAte: somaDias(a.de, -2), pago: this.db.todos('folhas').some((f) => f.ref === a.id), recibo: this.pode(u, 'ferias.pagar') ? this.db.todos('folhas').filter((f) => f.ref === a.id).map((f) => `${f.id}#${a.col}`)[0] || null : null })), podePagar: this.pode(u, 'ferias.pagar'),
       };
     }),
     simularFerias: L(function (u, { id, abono }) {
@@ -307,6 +307,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
       if (abono) this.db.por('afastamentos', { ...a, abono });
       gravarFolha(this, u, { id: `${mes}|ferias|${id}`, ref: id, mes, tipo: 'ferias', periodo: [a.de, a.ate], linhas: [l], tabela: tab(this, a.de).de });
       this.auditar(u, 'Gerou recibo de férias', l.nome);
+      return { id: `${mes}|ferias|${id}#${a.col}` };
     }),
     simularRescisao: L(function (u, p) { return calcRescisao(this, p); }),
     efetivarRescisao: M(function (u, p) {

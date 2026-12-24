@@ -25,7 +25,6 @@ export async function lerArquivo(a) {
   const dados = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(a); });
   return { nome: a.name, dados };
 }
-export function baixar(blob, nome) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 /** Texto seguro para CSV: sem fórmulas e com aspas escapadas. */
 export const celula = (v) => `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
 

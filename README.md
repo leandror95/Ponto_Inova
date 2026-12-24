@@ -72,13 +72,24 @@ Ninguém muda o próprio acesso, concede mais do que tem ou deixa a empresa sem 
 - **Pessoas:** indicadores, colaboradores, dependentes (IRRF, salário-família e benefícios, com pedido pelo próprio colaborador), controle de férias, comunicados e documentos com ciência.
 - **Administração:** acessos, perfis e auditoria.
 
-## Jornadas e escalas por planilha
+## Escalas
 
-Em **Jornadas** e **Escalas**, o botão **Importar** aceita `.xlsx`, `.csv` ou células coladas do Excel. Baixe o modelo na própria janela. Nada é gravado antes da conferência, e uma linha com erro impede a gravação inteira.
+- **Cadastro de escalas:** cada escala tem código, nome, horários e uma empresa (ou todas). Pode ser semanal, 12x36 ou em ciclo (5x1, 4x2, 6x2). Existe sem ninguém vinculado, e **Vincular** coloca várias pessoas nela a partir de uma data. Escala de uma empresa não aceita pessoas de outra. Depois de usada, não muda nem é excluída, porque faz parte do histórico do ponto.
+- **Escala da equipe:** a semana de cada pessoa, com trocas por dia e **Escalar pessoas** para aplicar um turno a várias de uma vez.
+- **Importar** aceita `.xlsx`, `.csv` ou células coladas do Excel, com modelo para baixar. Nada é gravado antes da conferência, e uma linha com erro impede a gravação inteira.
+  - *Cadastrar escalas:* Empresa, Código, Escala, Dia (`seg a sex`, `12x36` ou o número do dia no ciclo), horários e Tipo (`DSR`/`Folga`). Não pede colaborador.
+  - *Escala por colaborador e dia:* Empresa, Matrícula ou e-mail, Data e horários; ou só o código da escala, que passa a valer a partir da data.
 
-- **Jornadas:** uma linha por dia ou faixa (`seg a sex`, `sab`, `12x36`), com entrada, intervalo e saída, ou `DSR`/`Folga` na coluna Tipo.
-- **Escalas:** matrícula ou e-mail, data e horários; ou só o nome da jornada, que passa a valer a partir da data. A escala da semana pode ser baixada, editada e reenviada: linhas iguais não mudam nada.
-- **Cadastrar escala:** o mesmo turno para várias pessoas e um período, por dia da semana ou ciclo (5x2, 4x2, 5x1).
+A coluna Empresa usa o código definido em **Estrutura > Empresas** (ou o CNPJ). Ela é necessária quando a mesma matrícula existe em mais de uma empresa.
+
+## Documentos em PDF
+
+- **Espelho de ponto:** botão em **Espelho** (cada pessoa, o próprio) e, no **Fechamento**, um arquivo com todos. Traz o que o art. 84 da Portaria MTP 671/2021 pede: empregador, trabalhador (CPF, admissão, cargo), emissão e período, horário e jornada contratual, marcações originais e tratadas (incluídas e desconsideradas, com motivo e responsável) e duração das jornadas com a hora noturna reduzida.
+- **Recibos:** férias, folha, adiantamento, 13º e demonstrativo de rescisão, com linha de assinatura.
+- **Formato:** A4 com margens de 3 cm (superior e esquerda) e 2 cm, Arial 12, tabelas com título acima e fonte abaixo, páginas numeradas no alto à direita.
+- **Cadastro necessário:** CPF em **Colaboradores**; CNPJ e o acordo ou convenção coletiva em **Empresas**. O sistema avisa quando falta algum.
+
+O espelho não torna o sistema homologado: o registro alternativo (REP-A) depende de autorização em convenção ou acordo coletivo, e os arquivos AFD e AEJ e a assinatura digital do atestado técnico ainda não existem aqui.
 
 ## Verbas e fórmulas
 

@@ -25,7 +25,9 @@ export function dadosExemplo(ms = Date.now()) {
     { id: 'j3', nome: 'Loja 5x2 (42h)', tipo: 'semanal', dias: [D, D, l5, l5, l5, l5, l5] },
     { id: 'j4', nome: 'Vigilância 12x36 noite', tipo: '12x36', turno: { s: 1140, e: 420, bs: 0, be: 60 } },
     { id: 'j5', nome: 'Reposição noturna', tipo: 'semanal', dias: [D, nt, nt, nt, nt, nt, D] },
-  ].forEach((j) => db.por('jornadas', j));
+    // Cadastradas e ainda sem ninguém.
+    { id: 'j6', codigo: 'SEG-01', empresa: 'm2', nome: 'Portaria 5x1 manhã', tipo: 'ciclo', dias: [...Array(5).fill({ tipo: 'trabalho', s: 360, bs: 600, be: 660, e: 840 }), D] },
+  ].forEach((j) => db.por('jornadas', { codigo: j.id.slice(1), empresa: null, ...j }));
 
   const EC = '2026-12-16', virou = hoje >= EC && ini < EC;
   const loja = virou ? [{ de: ini, jornada: 'j2' }, { de: EC, jornada: 'j3' }] : [{ de: ini, jornada: 'j3' }];
@@ -55,11 +57,12 @@ export function dadosExemplo(ms = Date.now()) {
   }));
 
   // Duas empresas no mesmo cliente: a segunda está no Simples e recolhe encargos diferentes.
-  db.por('empresas', { id: 'm1', nome: 'Mercado Aurora Ltda.', cnpj: '00.000.000/0001-00', ativa: true, encargos: null });
-  db.por('empresas', { id: 'm2', nome: 'Aurora Segurança e Logística Ltda.', cnpj: '00.000.000/0002-00', ativa: true, encargos: { simples: true } });
+  db.por('empresas', { id: 'm1', codigo: '1', nome: 'Mercado Aurora Ltda.', cnpj: '00.000.000/0001-00', acordo: 'Acordo coletivo de exemplo 2026/2027, cláusula 12', ativa: true, encargos: null });
+  db.por('empresas', { id: 'm2', codigo: '2', nome: 'Aurora Segurança e Logística Ltda.', cnpj: '00.000.000/0002-00', acordo: 'Convenção coletiva de exemplo 2026/2027, cláusula 30', ativa: true, encargos: { simples: true } });
   for (const c of db.todos('colaboradores')) db.por('colaboradores', { ...c, empresa: ['c8', 'c9', 'c10'].includes(c.id) ? 'm2' : 'm1' });
   // Dependentes: IRRF, salário-família e benefícios de cada um. CPFs de exemplo, da faixa que não é emitida.
   const cpf = (n) => { let v = String(n).padStart(9, '0'); for (const t of [9, 10]) { let x = 0; for (let i = 0; i < t; i++) x += +v[i] * (t + 1 - i); v += ((x * 10) % 11) % 10; } return v; };
+  db.todos('colaboradores').forEach((c, i) => db.por('colaboradores', { ...c, cpf: cpf(i + 101) }));
   const plano = [{ rubrica: '122', valor: 9800, de: ini.slice(0, 7) }];
   [
     ['c1', 'Miguel Lima', 6, 'filho', 1, 1, []], ['c2', 'Patrícia Menezes', 38, 'conjuge', 1, 0, plano], ['c2', 'Davi Menezes', 9, 'filho', 1, 1, [...plano, { rubrica: '123', valor: 1850, de: ini.slice(0, 7) }]],
@@ -72,7 +75,7 @@ export function dadosExemplo(ms = Date.now()) {
   for (const c of db.todos('colaboradores')) { const n = db.todos('unidades').find((x) => x.nome === ({ c10: 'Estoque', c12: 'Marketing' }[c.id] || c.setor)); db.por('colaboradores', { ...c, unidade: n.id, setor: n.nome, ...(c.id === 'c2' && { rateio: [{ centro: 'k4', pct: 70 }, { centro: 'k5', pct: 30 }] }) }); }
 
   // Perfis criados pela empresa, um usuário sem vínculo e um acesso personalizado.
-  const TELAS_PONTO = ['equipe', 'aprovacoes', 'aprovacoes.ponto', 'aprovacoes.rh', 'escalas', 'escalas.editar', 'escalas.passado', 'saldos', 'alertas', 'jornadas', 'jornadas.criar', 'locais', 'locais.editar', 'fechamento', 'fechamento.fechar', 'fechamento.exportar'];
+  const TELAS_PONTO = ['equipe', 'aprovacoes', 'aprovacoes.ponto', 'aprovacoes.rh', 'escalas', 'escalas.editar', 'escalas.passado', 'saldos', 'alertas', 'jornadas', 'jornadas.criar', 'jornadas.vincular', 'locais', 'locais.editar', 'fechamento', 'fechamento.fechar', 'fechamento.exportar'];
   const MEU = ['inicio', 'espelho', 'banco', 'pedidos', 'escala', 'holerites', 'mural'];
   db.por('perfis', { id: 'pf1', nome: 'RH do ponto', descricao: 'Cuida do ponto e do cadastro, sem ver salários.', ...limpar({ escopo: 'empresa', perms: [...MEU, 'painel', 'organograma', 'colaboradores', 'colaboradores.editar', 'colaboradores.banco', 'ferias', 'publicacoes', 'publicacoes.publicar', ...TELAS_PONTO] }) });
   db.por('perfis', { id: 'pf2', nome: 'Contador', descricao: 'Consulta o fechamento e a folha, sem alterar nada.', ...limpar({ escopo: 'empresa', perms: ['centros', 'fechamento', 'fechamento.exportar', 'folha', 'folha.exportar', 'contratos', 'lancamentos', 'tabelas'] }) });
@@ -114,7 +117,7 @@ export function dadosExemplo(ms = Date.now()) {
     db.por('marcacoes', m);
   });
   db.por('seq', { id: 'nsr', n: lista.length });
-  for (const [id, n] of [['f', 2], ['c', 12], ['j', 5], ['g', 1], ['u', 2], ['pf', 2], ['n', 7], ['k', 5], ['d', 9], ['m', 2]]) db.por('seq', { id, n }); // próximos códigos livres
+  for (const [id, n] of [['f', 2], ['c', 12], ['j', 6], ['g', 1], ['u', 2], ['pf', 2], ['n', 7], ['k', 5], ['d', 9], ['m', 2]]) db.por('seq', { id, n }); // próximos códigos livres
   sv.v++;
 
   // Mês mais antigo já fechado; o anterior ao atual fica pronto para fechar.
@@ -144,6 +147,15 @@ export function dadosExemplo(ms = Date.now()) {
   pedir('c5', { tipo: 'folga_banco', de: prox(9), ate: prox(9), motivo: 'Mudança de apartamento.' });
   pedir('c7', { tipo: 'comparecimento', de: hoje, ate: hoje, horas: '04:00', motivo: 'Consulta odontológica pela manhã.' });
   pedir('c8', { tipo: 'ferias', de: prox(35), ate: somaDias(prox(35), 14), motivo: '' });
+  // Férias aprovadas, prontas para gerar o recibo, e um ajuste que troca uma marcação no mês passado.
+  db.por('afastamentos', { id: sv.id('f'), col: 'c11', tipo: 'ferias', de: prox(40), ate: somaDias(prox(40), 19), minutos: null, solicitacao: null });
+  sv.v++;
+  const ini1 = somaDias(`${hoje.slice(0, 7)}-01`, -1).slice(0, 7), dj = sv.dias(sv.col('c11')).find((d) => d.data.startsWith(ini1) && d.registros.length === 4);
+  if (dj) {
+    const m = dj.registros[2], id = sv.id('s'), motivo = 'Registrei a volta do intervalo antes da hora';
+    db.por('solicitacoes', { id, col: 'c11', tipo: 'ajuste', data: dj.data, incluir: [m.t + 12], remover: [m.id], motivo, status: 'aprovada', aprova: 'gestor', por: 'Carlos Menezes', resposta: '', criado: dj.registros[3].t, decidido: dj.registros[3].t + 60 });
+    sv.aplicar(sv.col('c2'), { id, tipo: 'ajuste', col: 'c11', data: dj.data, incluir: [m.t + 12], remover: [m.id], motivo });
+  }
   sv.v++;
   return db.exportar();
 }

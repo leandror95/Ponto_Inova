@@ -10,7 +10,7 @@ export default defineConfig(({ mode }) => {
   return {
     root: r('.'), base: './',
     plugins: [react(), tailwind(), { name: 'html', transformIndexHtml: { order: 'post', handler: (h) => h.replace(/ crossorigin/g, '').replace('<!--meta-->', demo ? '<meta name="claude:search" content="Demonstração de uma suíte de RH em React com três apps: Ponto, Folha e Pessoas. O colaborador registra o ponto em um anel de progresso da jornada, vê espelho, banco de horas e holerites e pede folgas. Gestor e RH acompanham a equipe, montam escalas, fecham o ponto e calculam folha, 13º, férias e rescisão.">' : '') } }],
-    resolve: { alias: { '#api': r(demo ? './src/lib/api-demo.js' : './src/lib/api.js'), '#core': r('../core'), '@': r('./src') } },
+    resolve: { alias: { html2canvas: r('./src/lib/vazio.js'), dompurify: r('./src/lib/vazio.js'), canvg: r('./src/lib/vazio.js'), '#api': r(demo ? './src/lib/api-demo.js' : './src/lib/api.js'), '#core': r('../core'), '@': r('./src') } },
     build: { outDir: r(demo ? '../dist/demo' : '../dist/app'), emptyOutDir: true, chunkSizeWarningLimit: 900, modulePreload: { polyfill: false } },
     server: { proxy: { '/api': 'http://localhost:3000' }, fs: { allow: [r('..')] } },
   };

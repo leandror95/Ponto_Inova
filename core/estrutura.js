@@ -1,4 +1,5 @@
 // Estrutura organizacional: áreas (árvore), centros de custo com rateio e quem responde a quem.
+import { codigoDe, proximo, semZeros } from './jornadas.js';
 import { ADMIN } from './acessos.js';
 import { fimDoMes, mesValido } from './datas.js';
 
@@ -80,13 +81,15 @@ export function acoesEstrutura({ L, M, exigir, texto }) {
       return this.empresas().map((e) => ({ ...e, pessoas: l.filter((c) => c.empresa === e.id).length }));
     }),
     salvarEmpresaGrupo: M(function (u, p) {
-      const velha = p.id ? this.db.um('empresas', p.id) : null, nome = texto(p.nome, 120), cnpj = texto(p.cnpj, 20), ativa = p.ativa !== false, nu = (s) => s.replace(/[^0-9a-z]/gi, '').toLowerCase();
+      const velha = p.id ? this.db.um('empresas', p.id) : null, nome = texto(p.nome, 120), codigo = texto(p.codigo, 10) || (velha ? codigoDe(velha) : proximo(this.empresas())), cnpj = texto(p.cnpj, 20), ativa = p.ativa !== false, nu = (s) => s.replace(/[^0-9a-z]/gi, '').toLowerCase();
       exigir(!p.id || velha, 'Empresa não encontrada.', 404);
       exigir(nome.length > 1, 'Informe a razão social.');
       exigir(!nu(cnpj) || nu(cnpj).length === 14, 'O CNPJ tem 14 caracteres.');
       exigir(!this.empresas().some((e) => e.id !== p.id && ((nu(cnpj) && nu(e.cnpj) === nu(cnpj)) || e.nome.toLowerCase() === nome.toLowerCase())), 'Já existe uma empresa com este CNPJ ou nome.');
       exigir(ativa || !ativos(this).some((c) => c.empresa === p.id), 'Há colaboradores ativos nesta empresa. Transfira ou desligue antes.');
       exigir(ativa || this.empresas().some((e) => e.id !== p.id && e.ativa), 'Mantenha pelo menos uma empresa ativa.');
+      exigir(/^[\w.-]+$/.test(codigo), 'O código usa letras, números, ponto e traço, sem espaços.');
+      exigir(!this.empresas().some((e) => e.id !== p.id && semZeros(e.codigo) === semZeros(codigo)), `Já existe uma empresa com o código ${codigo}.`);
       let encargos = null;
       if (p.regime === 'simples') encargos = { simples: true };
       else if (p.regime === 'normal') {
@@ -94,7 +97,7 @@ export function acoesEstrutura({ L, M, exigir, texto }) {
         exigir(['patronal', 'rat', 'terceiros'].every((k) => Number.isInteger(encargos[k]) && encargos[k] >= 0 && encargos[k] <= 5000), 'Informe os percentuais de INSS da empresa, RAT e terceiros.');
       } else exigir(p.regime === 'padrao', 'Escolha a tributação da folha.');
       const id = velha?.id || this.id('m');
-      this.db.por('empresas', { id, nome, cnpj, ativa, encargos });
+      this.db.por('empresas', { id, codigo, nome, cnpj, cno: texto(p.cno ?? velha?.cno, 30), acordo: texto(p.acordo ?? velha?.acordo, 200), ativa, encargos });
       this.auditar(u, velha ? 'Alterou empresa' : 'Cadastrou empresa', `${nome}${cnpj ? `, CNPJ ${cnpj}` : ''}${ativa ? '' : ', desativada'}`);
       return { id };
     }),

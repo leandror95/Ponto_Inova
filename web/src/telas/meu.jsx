@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { CalendarPlus, Check, ChevronDown, Fingerprint, Hourglass, Inbox, Megaphone, PencilLine, Printer, ReceiptText, Stethoscope } from 'lucide-react';
-import { api, demo } from '#api';
+import { CalendarPlus, Check, ChevronDown, Fingerprint, Hourglass, Inbox, Megaphone, PencilLine, ReceiptText, Stethoscope } from 'lucide-react';
+import { api } from '#api';
 import { useApi, useApp } from '@/lib/app';
+import { PdfEspelho, PdfRecibo } from '@/components/documento';
+import { salvar } from '@/lib/arquivo';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Acao, Aviso, Barras, Dados, Eixo, Estado, Formulario, Grade, Item, Liga, Linhas, Marcar, Numeros, Painel, Regua, Saldo, Selecao, SeletorMes, Suave, Tabela, Texto, Titulo, Topo, Vazio, useConfirmar } from '@/components/base';
 import { Input } from '@/components/ui/input';
-import { ALERTA, DIA, MES, PEDIDO, SEM, SEML, TIPO, baixar, br, comDia, curta, detalhe, diaNum, diaSemana, hhmm, hora, lerArquivo, maiuscula, nomeMes, num, plural, quando, rotuloDia, rs, segundaDe, somaDias, textoSaldo, trabalha } from '@/lib/formato';
+import { ALERTA, DIA, MES, PEDIDO, SEM, SEML, TIPO, br, comDia, curta, detalhe, diaNum, diaSemana, hhmm, hora, lerArquivo, maiuscula, nomeMes, num, plural, quando, rotuloDia, rs, segundaDe, somaDias, textoSaldo, trabalha } from '@/lib/formato';
 
 const cid = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -20,8 +22,7 @@ export function useArquivo() {
   const { abrir } = useApp();
   return (a) => {
     if (a.dados.startsWith('data:image/')) return abrir(a.nome, <img src={a.dados} alt="Anexo" className="max-w-full rounded-lg" />, { largo: true });
-    if (demo) return toast('PDF anexado. A abertura funciona na versão instalada.');
-    baixar(new Blob([Uint8Array.from(atob(a.dados.split(',')[1]), (c) => c.charCodeAt(0))], { type: 'application/pdf' }), a.nome);
+    salvar(new Blob([Uint8Array.from(atob(a.dados.split(',')[1]), (c) => c.charCodeAt(0))], { type: 'application/pdf' }), a.nome).catch((e) => toast.error(e.message));
   };
 }
 
@@ -108,7 +109,7 @@ export function Espelho() {
     for (const d of e.dias) { const z = diaNum(d.data) * DIA; for (const t of [...d.marcacoes, ...(d.plano.tipo === 'trabalho' ? [d.plano.s, d.plano.e] : [])]) { a = Math.min(a, t - z - 30); b = Math.max(b, t - z + 30); } }
     return <><Topo titulo={meu ? 'Espelho de ponto' : e.col.nome} texto={meu ? 'Confira os dias, veja os alertas e peça ajustes.' : `${e.col.cargo}, matrícula ${e.col.matricula}, ${e.col.jornada}`}>{!meu && <Button variant="outline" onClick={() => ir(rota.volta || 'saldos', { mes })}>Voltar</Button>}<SeletorMes valor={mes} max={mesHoje} mudar={(m) => mudar({ mes: m })} /></Topo>
       <Numeros itens={[[hhmm(r.trabalhado), `trabalhadas de ${hhmm(r.previsto)}`], e.col.regime === 'banco' && [textoSaldo(r.banco), 'no banco neste mês', r.banco < 0 ? 'ruim' : 'ok'], [hhmm(r.he50), 'extras a pagar'], [hhmm(r.he100), 'em repouso ou feriado'], [hhmm(r.noturno), 'noturnas'], [r.faltas, r.faltas === 1 ? 'falta' : 'faltas', r.faltas ? 'ruim' : undefined]]} />
-      <div className="flex flex-wrap items-center gap-2">{e.fechado && <Estado de={['', 'Mês fechado pelo RH']} />}{r.assinado ? <Estado de={['ok', 'Espelho confirmado']} /> : e.assinatura ? <Estado de={['ruim', 'Mudou depois da confirmação']} /> : null}{e.podeAssinar && !r.assinado && <Button onClick={() => confirmar(`Confirmar ${nomeMes(mes)}?`, 'Você declara que conferiu as marcações do mês. Se algo mudar depois, o sistema pede uma nova confirmação.', 'Confirmar espelho', async () => { await api('assinar', { mes }); feito('Espelho confirmado.'); })}><Check />Confirmar espelho</Button>}{!demo && <Button variant="outline" className="nao-imprime" onClick={() => print()}><Printer />Imprimir</Button>}<Suave>Faixa clara: previsto. Faixa cheia: trabalhado. Sublinhado: incluído por ajuste.</Suave></div>
+      <div className="flex flex-wrap items-center gap-2">{e.fechado && <Estado de={['', 'Mês fechado pelo RH']} />}{r.assinado ? <Estado de={['ok', 'Espelho confirmado']} /> : e.assinatura ? <Estado de={['ruim', 'Mudou depois da confirmação']} /> : null}{e.podeAssinar && !r.assinado && <Button onClick={() => confirmar(`Confirmar ${nomeMes(mes)}?`, 'Você declara que conferiu as marcações do mês. Se algo mudar depois, o sistema pede uma nova confirmação.', 'Confirmar espelho', async () => { await api('assinar', { mes }); feito('Espelho confirmado.'); })}><Check />Confirmar espelho</Button>}<PdfEspelho col={rota.col} mes={mes} /><Suave>Faixa clara: previsto. Faixa cheia: trabalhado. Sublinhado: incluído por ajuste.</Suave></div>
       <Tabela chave="data" linhas={e.dias} vazio="Não há registros neste mês." fraco={(d) => d.futuro} cols={[
         { n: 'Dia', f: (d) => comDia(d.data) },
         { n: 'Marcações', f: (d) => (d.marcacoes.length ? <span className="inline-flex flex-wrap gap-x-2.5">{d.registros.map((m) => (m.origem === 'ajuste' ? <u key={m.id} title={`Incluída por ajuste: ${m.motivo}`} className="underline-offset-4">{hora(m.t)}</u> : <span key={m.id}>{hora(m.t)}</span>))}</span> : <span className="text-muted-foreground">{rotuloDia(d)}</span>) },
@@ -151,7 +152,7 @@ export function Holerites() {
   return <Dados acao="holerites">{(l) => { const x = l.find((y) => y.id === id) || l[0]; return <><Topo titulo="Holerites" texto="Todos os seus pagamentos. Toque em um item para ver a conta." />
     {!x ? <Vazio icone={ReceiptText}>Seus holerites aparecem aqui quando o RH fecha a folha.</Vazio> : <div className="grid items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)]">
       <div className="nao-imprime flex gap-2 max-lg:-mx-4 max-lg:overflow-x-auto max-lg:px-4 lg:grid">{l.map((y) => <button key={y.id} type="button" aria-pressed={y === x} onClick={() => setId(y.id)} className="grid shrink-0 gap-0.5 rounded-xl border bg-card px-4 py-3 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary"><span className="flex items-center justify-between gap-3 text-sm text-muted-foreground">{maiuscula(nomeMes(y.mes))}{!y.ciente && <i className="size-2 rounded-full bg-primary" title="Novo" />}</span><b className="font-medium">{y.titulo}</b><span className="text-sm">{rs(y.liquido)}</span></button>)}</div>
-      <div className="grid gap-4"><Painel className="p-5 sm:p-8"><Holerite x={x} /><div className="nao-imprime flex flex-wrap items-center gap-2">{x.ciente ? <Estado de={['ok', `Recebimento confirmado em ${quando(x.ciente)}`]} /> : <Acao fn={async () => { await api('cienteHolerite', { id: x.id }); feito('Recebimento confirmado.'); }}><Check />Confirmar recebimento</Acao>}{!demo && <Button variant="outline" onClick={() => print()}><Printer />Imprimir</Button>}</div></Painel>
+      <div className="grid gap-4"><Painel className="p-5 sm:p-8"><Holerite x={x} /><div className="nao-imprime flex flex-wrap items-center gap-2">{x.ciente ? <Estado de={['ok', `Recebimento confirmado em ${quando(x.ciente)}`]} /> : <Acao fn={async () => { await api('cienteHolerite', { id: x.id }); feito('Recebimento confirmado.'); }}><Check />Confirmar recebimento</Acao>}<PdfRecibo id={x.id} /></div></Painel>
         {x.descontos > 0 && <Painel titulo="Para onde foi o valor bruto" className="nao-imprime"><Barras itens={[{ n: 'Você recebeu', v: x.liquido, t: `${Math.round((x.liquido / x.proventos) * 100)}%` }, ...x.itens.filter((i) => i.tipo === 'D').sort((a, b) => b.valor - a.valor).map((i) => ({ n: i.nome, v: i.valor, t: `${((i.valor / x.proventos) * 100).toFixed(1).replace('.', ',')}%` }))]} /></Painel>}</div></div>}</>; }}</Dados>;
 }
 
