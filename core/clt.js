@@ -1,4 +1,5 @@
 // Motor de cálculo: funções puras, sem banco de dados nem relógio.
+import { desdobramento, dividir } from './regras.js';
 import { DIA, abs, diaNum, diaSemana, somaDias, somaMeses, segundaDe, fimDoMes, dias, hhmm } from './datas.js';
 
 /** Jornada prevista: { tipo: 'trabalho'|'folga'|'dsr', s, e, bs, be } em minutos absolutos. */
@@ -66,7 +67,7 @@ export function inicioJanela(col, data, ctx) {
 export function apurarDia({ data, plano, marcacoes = [], afastamento = null, feriado = null, regime = 'banco', anterior = null, agora = Infinity, fimJanela = 0, r }) {
   const d = {
     data, tipo: plano.tipo, plano, feriado: feriado?.nome || null, afastamento: afastamento?.tipo || null, marcacoes,
-    pares: [], trabalhado: 0, previsto: 0, noturno: 0, saldo: 0, banco: 0, he50: 0, he100: 0, desconto: 0, falta: false,
+    pares: [], trabalhado: 0, previsto: 0, noturno: 0, saldo: 0, banco: 0, he50: 0, he100: 0, pagos: [], desconto: 0, falta: false,
     intervalo: 0, intervaloDevido: 0, interjornadaDevida: 0, abonado: 0, alertas: [], fechado: agora >= fimJanela, situacao: 'ok',
   };
   const alerta = (cod, msg, ref) => d.alertas.push({ cod, msg, ref });
@@ -126,21 +127,17 @@ export function apurarDia({ data, plano, marcacoes = [], afastamento = null, fer
 
   const emRepouso = plano.tipo === 'dsr' || feriadoVale;
   if (d.saldo > 0) {
-    if (emRepouso) {
-      if (r.bancoRepouso && regime === 'banco') d.banco = d.saldo; else d.he100 = d.saldo;
-      alerta('repouso', `Trabalho em ${feriadoVale ? 'feriado' : 'dia de repouso'}: ${hhmm(d.saldo)}. É pago em dobro se não houver folga compensatória.`, 'Lei 605/49 art. 9º');
-    } else {
-      const noBanco = regime === 'banco' ? Math.min(d.saldo, r.maxExtra) : 0;
-      d.banco = noBanco;
-      d.he50 = d.saldo - noBanco;
-      if (d.saldo > r.maxExtra) alerta('extra', `${hhmm(d.saldo)} de hora extra; o limite é ${hhmm(r.maxExtra)} por dia.`, 'CLT art. 59');
-    }
+    const tipoDia = feriadoVale ? 'feriado' : plano.tipo === 'dsr' ? 'dsr' : diaSemana(data) === 6 ? 'sabado' : plano.tipo === 'folga' ? 'folga' : 'util';
+    const x = dividir(desdobramento(r)[tipoDia], d.saldo, regime), pago = x.pagos.reduce((n, p) => n + p.min, 0);
+    d.banco = x.banco; d.pagos = x.pagos.map((p) => ({ ...p, rep: emRepouso })); d[emRepouso ? 'he100' : 'he50'] = pago;
+    if (emRepouso) alerta('repouso', `Trabalho em ${feriadoVale ? 'feriado' : 'dia de repouso'}: ${hhmm(d.saldo)}. É pago em dobro se não houver folga compensatória.`, 'Lei 605/49 art. 9º');
+    else if (d.saldo > r.maxExtra) alerta('extra', `${hhmm(d.saldo)} de hora extra; o limite é ${hhmm(r.maxExtra)} por dia.`, 'CLT art. 59');
   } else if (d.saldo < 0) {
     if (afastamento?.tipo === 'folga_banco') d.banco = d.saldo;
     else if (!marcacoes.length && !d.abonado) {
       d.falta = true; d.desconto = -d.saldo; d.situacao = 'falta';
       alerta('falta', 'Ausência sem justificativa. Pode descontar o dia e o repouso da semana.', 'Lei 605/49 art. 6º');
-    } else if (regime === 'banco') d.banco = d.saldo;
+    } else if (regime === 'banco' && r.bancoAtrasos) d.banco = d.saldo;
     else d.desconto = -d.saldo;
   }
   if (!plano.doze && real > r.maxDiario) alerta('maximo', `${hhmm(real)} trabalhadas; o máximo diário é ${hhmm(r.maxDiario)}.`, 'CLT art. 59');
@@ -210,6 +207,13 @@ export function extratoBanco(lancamentos, regrasEm, hoje) {
       devido += q;
     }
     extrato.push({ ...l, saldo });
+    const teto = regrasEm(l.data).bancoTeto;
+    if (l.min > 0 && teto && saldo > teto) {
+      let q = saldo - teto;
+      const x = { data: l.data, min: -q, desc: `Acima do teto de ${hhmm(teto)}, vai para pagamento`, tipo: 'vencido', saldo: teto };
+      while (q) { const u = fila.at(-1), n = Math.min(q, u.resta); u.resta -= n; q -= n; if (!u.resta) fila.pop(); }
+      saldo = teto; vencidos.push(x); extrato.push(x);
+    }
   }
   vencer(hoje);
   return { saldo, extrato, vencidos, creditos: fila.map((l) => ({ ...l })) };
@@ -251,14 +255,16 @@ export function mediaMensal(col, mes, ctx) {
 
 export function totais(ds) {
   const t = { previsto: 0, trabalhado: 0, noturno: 0, he50: 0, he100: 0, desconto: 0, banco: 0, abonado: 0, intervaloDevido: 0, interjornadaDevida: 0, faltas: 0, incompletos: 0, repousosPerdidos: 0, atraso: 0, faltaMin: 0 };
-  const semanas = new Set();
+  const semanas = new Set(), extras = new Map();
   for (const d of ds) {
     if (!d.fechado) continue;
+    for (const p of d.pagos) { const k = `${p.rep}${p.pct}`, x = extras.get(k) || { pct: p.pct, rep: p.rep, min: 0 }; x.min += p.min; extras.set(k, x); }
     for (const k of ['previsto', 'trabalhado', 'noturno', 'he50', 'he100', 'desconto', 'banco', 'abonado', 'intervaloDevido', 'interjornadaDevida']) t[k] += d[k];
     t[d.falta ? 'faltaMin' : 'atraso'] += d.desconto;
     if (d.falta) { t.faltas++; semanas.add(segundaDe(d.data)); }
     if (d.situacao === 'incompleto') t.incompletos++;
   }
+  t.extras = [...extras.values()].sort((a, b) => a.rep - b.rep || a.pct - b.pct);
   t.repousosPerdidos = semanas.size;
   return t;
 }

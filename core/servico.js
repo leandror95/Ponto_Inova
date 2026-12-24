@@ -1,6 +1,6 @@
 // Casos de uso e permissões. Toda tela (e a API) passa por `chamar(usuarioId, acao, params)`.
 import { abs, agoraEm, dataDe, dataValida, mesValido, somaDias, diaSemana, segundaDe, fimDoMes, dias, hora, hhmm, lerHora } from './datas.js';
-import { CAMPOS, LEGAIS, AFASTAMENTOS, vigencias, validarValores, feriadosNacionais } from './regras.js';
+import { TIPOS_DIA, textoFaixas, CAMPOS, LEGAIS, AFASTAMENTOS, vigencias, validarValores, feriadosNacionais } from './regras.js';
 import { planoDo, previsto, apurarPeriodo, extratoBanco, conferirSemana, mediaMensal, totais, inicioJanela } from './clt.js';
 import { sha256 } from './sha256.js';
 import { acoesImportar, avisosEscala, chaveEscala } from './importar.js';
@@ -358,6 +358,7 @@ const ACOES = {
         exigir(s.custo > 0, 'Você já não trabalha neste período.');
         const reservado = this.db.todos('solicitacoes').filter((x) => x.col === u.id && x.tipo === 'folga_banco' && x.ate >= this.hoje() && ['pendente', 'aprovada'].includes(x.status)).reduce((t, x) => t + x.custo, 0);
         const livre = this.banco(u).saldo - reservado;
+        exigir(!r.bancoNegativo || !r.bancoNegMax || livre - s.custo >= -r.bancoNegMax, `Esta folga deixaria o saldo negativo em ${hhmm(s.custo - livre)}; o limite é ${hhmm(r.bancoNegMax)}.`);
         exigir(r.bancoNegativo || livre >= s.custo, `Saldo insuficiente: a folga usa ${hhmm(s.custo)} e você tem ${hhmm(Math.max(0, livre))} disponíveis.`);
       }
       if (p.tipo === 'ferias') {
@@ -526,10 +527,11 @@ const ACOES = {
     let v;
     try { v = validarValores(valores); } catch (e) { throw new Erro(e.message); }
     exigir(Object.keys(v).length, 'Nenhuma regra foi alterada.');
+    for (const k of Object.keys(v)) { const t = CAMPOS.find((c) => c.k === k).tela || 'regras'; exigir(this.pode(u, `${t}.editar`), t === 'extras' ? 'Seu perfil não muda o banco de horas e as horas extras.' : 'Seu perfil não muda estas regras.', 403); }
     exigir(texto(motivo).length >= 5, 'Informe o motivo, por exemplo a convenção coletiva.');
     const velho = this.db.um('regras', de);
     this.db.por('regras', { id: de, nome: texto(motivo, 160), valores: { ...velho?.valores, ...v }, por: u.nome });
-    this.auditar(u, 'Alterou regras', `A partir de ${br(de)}: ${Object.entries(v).map(([k, x]) => `${k}=${x}`).join(', ')}. ${motivo}`);
+    this.auditar(u, 'Alterou regras', `A partir de ${br(de)}: ${Object.entries(v).map(([k, x]) => (k === 'desdobra' ? `desdobramento: ${Object.entries(x).map(([d, f]) => `${TIPOS_DIA[d]} ${textoFaixas(f)}`).join('; ')}` : `${k}=${x}`)).join(', ')}. ${motivo}`);
   }),
   removerRegras: M(function (u, { de }) {
     exigir(this.db.um('regras', de), 'Versão não encontrada.', 404);

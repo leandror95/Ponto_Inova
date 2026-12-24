@@ -12,12 +12,16 @@ export const CAMPOS = [
   { g: 'Intervalo', k: 'intervaloCurto', t: 'min', n: 'Mínimo em jornada de 4h a 6h', ref: 'CLT art. 71 §1º', min: 0, max: 60 },
   { g: 'Intervalo', k: 'intervaloMax', t: 'min', n: 'Máximo de intervalo', ref: 'CLT art. 71', min: 30, max: 600 },
   { g: 'Intervalo', k: 'tolIntervalo', t: 'min', n: 'Redução de intervalo tolerada', ref: 'TST, Tema 14', min: 0, max: 15 },
-  { g: 'Hora extra', k: 'heNormal', t: 'pct', n: 'Adicional em dia de trabalho', ref: 'CF art. 7º XVI', min: 0, max: 300 },
-  { g: 'Hora extra', k: 'heRepouso', t: 'pct', n: 'Adicional em repouso e feriado', ref: 'Lei 605/49 art. 9º', min: 0, max: 300 },
-  { g: 'Hora extra', k: 'maxExtra', t: 'min', n: 'Limite de horas extras por dia', ref: 'CLT art. 59', min: 0, max: 240 },
-  { g: 'Banco de horas', k: 'bancoMeses', t: 'int', n: 'Validade do crédito em meses (0 = mesmo mês)', ref: 'CLT art. 59 §§2º, 5º e 6º: 12 coletivo, 6 individual, 0 tácito', min: 0, max: 12 },
-  { g: 'Banco de horas', k: 'bancoNegativo', t: 'bool', n: 'Permitir folga que deixe o saldo negativo', ref: 'Política da empresa' },
-  { g: 'Banco de horas', k: 'bancoRepouso', t: 'bool', n: 'Mandar horas de repouso e feriado para o banco', ref: 'Exige negociação coletiva' },
+  { g: 'Hora extra', k: 'heNormal', t: 'pct', tela: 'extras', n: 'Adicional do saldo do banco pago em dinheiro', ref: 'CF art. 7º XVI', min: 0, max: 300 },
+  { g: 'Hora extra', k: 'heRepouso', t: 'pct', tela: 'extras', n: 'Adicional em repouso e feriado', ref: 'Lei 605/49 art. 9º', min: 0, max: 300 },
+  { g: 'Hora extra', k: 'maxExtra', t: 'min', tela: 'extras', n: 'Limite de horas extras por dia', ref: 'CLT art. 59', min: 0, max: 240 },
+  { g: 'Banco de horas', k: 'bancoMeses', t: 'int', tela: 'extras', n: 'Validade do crédito em meses (0 = mesmo mês)', ref: 'CLT art. 59 §§2º, 5º e 6º: 12 coletivo, 6 individual, 0 tácito', min: 0, max: 12 },
+  { g: 'Banco de horas', k: 'bancoNegativo', t: 'bool', tela: 'extras', n: 'Permitir folga que deixe o saldo negativo', ref: 'Política da empresa' },
+  { g: 'Banco de horas', k: 'bancoRepouso', t: 'bool', tela: 'extras', n: 'Mandar horas de repouso e feriado para o banco', ref: 'Exige negociação coletiva' },
+  { g: 'Banco de horas', k: 'bancoNegMax', t: 'horas', tela: 'extras', n: 'Limite do saldo negativo (00:00 = sem limite)', ref: 'Política da empresa', min: 0, max: 12000 },
+  { g: 'Banco de horas', k: 'bancoTeto', t: 'horas', tela: 'extras', n: 'Teto de crédito; o que passar é pago (00:00 = sem teto)', ref: 'Acordo ou política da empresa', min: 0, max: 30000 },
+  { g: 'Banco de horas', k: 'bancoAtrasos', t: 'bool', tela: 'extras', n: 'Abater atrasos e saídas antecipadas do banco', ref: 'Desmarcado, viram desconto na folha' },
+  { g: 'Hora extra', k: 'desdobra', t: 'faixas', tela: 'extras', n: 'Desdobramento das horas extras', ref: 'CLT art. 59 e convenção coletiva' },
   { g: 'Adicional noturno', k: 'noiteInicio', t: 'hora', n: 'Início do período noturno', ref: 'CLT art. 73 §2º', min: 0, max: 1439 },
   { g: 'Adicional noturno', k: 'noiteFim', t: 'hora', n: 'Fim do período noturno', ref: 'CLT art. 73 §2º', min: 0, max: 1439 },
   { g: 'Adicional noturno', k: 'noitePct', t: 'pct', n: 'Adicional noturno', ref: 'CLT art. 73', min: 0, max: 100 },
@@ -31,7 +35,7 @@ export const CAMPOS = [
 export const PADRAO = {
   limiteSemanal: 2640, repousosSemana: 1, repousoMedia: false, maxDiario: 600, divisor: 220, interjornada: 660,
   tolMarcacao: 5, tolDia: 10, intervaloMin: 60, intervaloCurto: 15, intervaloMax: 120, tolIntervalo: 5,
-  heNormal: 50, heRepouso: 100, maxExtra: 120, bancoMeses: 6, bancoNegativo: false, bancoRepouso: false,
+  heNormal: 50, heRepouso: 100, maxExtra: 120, bancoMeses: 6, bancoNegativo: false, bancoRepouso: false, bancoNegMax: 0, bancoTeto: 0, bancoAtrasos: true, desdobra: null,
   noiteInicio: 1320, noiteFim: 300, noitePct: 20, noiteReduzida: true, noiteProrroga: true,
   diasPaternidade: 5, diasCasamento: 3, diasLuto: 2,
 };
@@ -64,6 +68,7 @@ export function validarValores(v) {
     const c = CAMPOS.find((f) => f.k === k);
     if (!c) throw new Error(`Regra desconhecida: ${k}`);
     if (c.t === 'bool') out[k] = !!x;
+    else if (c.t === 'faixas') out[k] = lerFaixas(x);
     else {
       if (!Number.isInteger(x) || x < c.min || x > c.max) throw new Error(`Valor fora do permitido em "${c.n}".`);
       out[k] = x;
@@ -103,4 +108,50 @@ export function feriadosNacionais(ano) {
     ['05-01', 'Dia do Trabalho'], ['09-07', 'Independência'], ['10-12', 'Nossa Senhora Aparecida'],
     ['11-02', 'Finados'], ['11-15', 'Proclamação da República'], ['11-20', 'Consciência Negra'], ['12-25', 'Natal'],
   ].map(([md, nome]) => ({ id: `${ano}-${md}`, nome, nacional: true }));
+}
+
+// ---------- desdobramento das horas extras ----------
+export const TIPOS_DIA = { util: 'Dia de trabalho', sabado: 'Sábado', folga: 'Dia de folga', dsr: 'Repouso semanal', feriado: 'Feriado' };
+const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+/**
+ * Faixas de cada tipo de dia, na ordem em que as horas acontecem: { ate, destino, pct, credito }.
+ * `ate` são minutos de extra no dia (null = sem limite); `pct` vale para o que é pago; `credito` é quanto cada hora vale no banco (150 = 1h30).
+ * Sem faixas próprias, saem dos valores simples: até o limite diário vai para o banco e o resto é pago.
+ */
+export function desdobramento(r) {
+  if (r.desdobra) return r.desdobra;
+  const pagar = { ate: null, destino: 'pagar', pct: r.heNormal, credito: 100 }, util = r.maxExtra ? [{ ...pagar, ate: r.maxExtra, destino: 'banco' }, pagar] : [pagar];
+  const rep = [{ ate: null, destino: r.bancoRepouso ? 'banco' : 'pagar', pct: r.heRepouso, credito: 100 }];
+  return { util, sabado: util, folga: util, dsr: rep, feriado: rep };
+}
+/** Divide os minutos extras de um dia. Quem não tem banco de horas recebe tudo, com o adicional da faixa. */
+export function dividir(faixas, min, regime) {
+  const pagos = new Map();
+  let ini = 0, banco = 0;
+  for (const f of faixas) {
+    const fim = f.ate ?? Infinity, q = Math.max(0, Math.min(min, fim) - ini);
+    ini = fim;
+    if (!q) continue;
+    if (f.destino === 'banco' && regime === 'banco') banco += Math.round((q * f.credito) / 100);
+    else pagos.set(f.pct, (pagos.get(f.pct) || 0) + q);
+  }
+  return { banco, pagos: [...pagos].map(([pct, m]) => ({ pct, min: m })) };
+}
+export const textoFaixas = (faixas) => faixas.map((f, i) => `${f.ate == null ? (i ? 'depois' : 'tudo') : `até ${hm(f.ate)}`} ${f.destino === 'banco' ? `no banco${f.credito !== 100 ? ` (1h vale ${hm(Math.round(f.credito * 0.6))})` : ''}` : `pago com ${f.pct}%`}`).join(', ');
+function lerFaixas(x) {
+  const out = {}, inteiro = (n, a, b) => Number.isInteger(n) && n >= a && n <= b;
+  for (const [k, nome] of Object.entries(TIPOS_DIA)) {
+    const l = x?.[k];
+    if (!Array.isArray(l) || !l.length || l.length > 5) throw new Error(`${nome}: use de 1 a 5 faixas.`);
+    let ant = 0;
+    out[k] = l.map((f, i) => {
+      const fim = i === l.length - 1;
+      if (fim ? f.ate != null : !inteiro(f.ate, ant + 1, 1440)) throw new Error(fim ? `${nome}: a última faixa não tem limite de horas.` : `${nome}: cada faixa precisa terminar depois da anterior.`);
+      if (!['banco', 'pagar'].includes(f.destino)) throw new Error(`${nome}: escolha banco ou pagamento.`);
+      if (!inteiro(f.pct, 0, 300)) throw new Error(`${nome}: o adicional vai de 0 a 300%.`);
+      if (!inteiro(f.credito, 100, 300)) throw new Error(`${nome}: cada hora no banco vale de 1 a 3 horas.`);
+      ant = f.ate; return { ate: fim ? null : f.ate, destino: f.destino, pct: f.pct, credito: f.credito };
+    });
+  }
+  return out;
 }
