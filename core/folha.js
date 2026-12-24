@@ -1,4 +1,5 @@
 // Motor da folha: funções puras. Dinheiro sempre em centavos inteiros; percentuais em centésimos (750 = 7,5%).
+import { fatorExtra } from './regras.js';
 import { VARIAVEIS, analisar, avaliar, mostrar } from './formula.js';
 import { diaNum, diaSemana, dias, fimDoMes, somaDias, somaMeses } from './datas.js';
 
@@ -139,7 +140,7 @@ export function diasDoMes(col, mes, ferias = []) {
 /** Uma linha por percentual. Fechamentos antigos só têm o total, pago pelo percentual simples. */
 function pagarExtras(f, p, r, vh, valorHora, rep) {
   const l = p.extras ? p.extras.filter((x) => x.rep === rep) : [{ pct: rep ? r.heRepouso : r.heNormal, min: (rep ? p.he100 : p.he50) || 0 }], cod = rep ? '021' : '020';
-  return l.reduce((s, x) => s + f.add(cod, (x.min / 60) * vh * (1 + x.pct / 100), hs(x.min), `${valorHora}, com ${x.pct}%.`, l.length > 1 ? `${rep ? 'Repouso e feriado' : 'Horas extras'} ${x.pct}%` : undefined), 0);
+  return l.reduce((s, x) => s + f.add(cod, (x.min / 60) * vh * fatorExtra(x), hs(x.min), `${valorHora}${x.ad ? `, mais ${x.ad}% de adicional noturno na base` : ''}, com ${x.pct}%${x.ad ? ' (OJ 97 da SDI-1 do TST)' : ''}.`, l.length > 1 || x.noite ? `${rep ? 'Repouso e feriado' : 'Horas extras'} ${x.pct}%${x.noite ? ' noturnas' : ''}` : undefined), 0);
 }
 
 /** Folha mensal. p = totais do ponto; r = regras do ponto; lanc = lançamentos do mês. */
@@ -150,10 +151,11 @@ export function folhaMensal({ col, mes, ponto: p, regras: r, t, lanc = [], feria
   f.add('001', col.salario * prop, `${d.dias} dias`, d.dias === 30 ? 'Mês completo.' : `R$ ${reais(col.salario)} ÷ 30 × ${d.dias}.`);
   f.add('010', ad.peric * prop, '30%', 'Sobre o salário (CLT art. 193).');
   f.add('011', ad.insal * prop, `${col.insalubridade}%`, `Sobre o salário mínimo de R$ ${reais(t.minimo)}.`);
+  const adc = p.adcNoturno ?? p.noturno ?? 0; // fechamentos antigos só têm o total noturno
   const he = pagarExtras(f, p, r, vh, valorHora, false)
     + f.add('022', h(p.vencido || 0, 1 + r.heNormal / 100), hs(p.vencido || 0), `Horas que venceram ou passaram do teto do banco. ${valorHora}, com ${r.heNormal}%.`)
     + pagarExtras(f, p, r, vh, valorHora, true)
-    + f.add('023', h(p.noturno || 0, r.noitePct / 100), hs(p.noturno || 0), `${r.noitePct}% sobre ${valorHora}, já com a hora reduzida.`);
+    + f.add('023', h(adc, r.noitePct / 100), hs(adc), `${r.noitePct}% sobre ${valorHora}, já com a hora reduzida.${adc < (p.noturno || 0) ? ' As extras noturnas pagas já levam o adicional na base.' : ''}`);
   if (t.dsrReflexo && he) {
     let uteis = 0, rep = 0;
     for (const x of dias(`${mes}-01`, fimDoMes(mes))) if (diaSemana(x) === 0 || feriados.has(x)) rep++; else uteis++;
@@ -241,7 +243,7 @@ export function rescisao({ col, data, motivo, avisoTrabalhado = false, saldoFgts
   const ds = diasDoMes({ ...col, desligamento: data }, data.slice(0, 7), ferias).dias;
   f.add('080', (fixa / 30) * ds, `${ds} dias`, `R$ ${reais(fixa)} ÷ 30 × ${ds}.`);
   for (const rep of [false, true]) pagarExtras(f, p, r, vh, `R$ ${reais(Math.round(vh))} por hora`, rep);
-  f.add('023', ((p.noturno || 0) / 60) * vh * (r.noitePct / 100), hs(p.noturno || 0));
+  const adc = p.adcNoturno ?? p.noturno ?? 0; f.add('023', (adc / 60) * vh * (r.noitePct / 100), hs(adc));
   if (saldoBanco > 0) f.add('085', (saldoBanco / 60) * vh * (1 + r.heNormal / 100), hs(saldoBanco), 'Horas não compensadas, pagas como extras (CLT art. 59 §3º).');
   f.add('110', (p.faltas || 0) * (fixa / 30), `${p.faltas} dia(s)`);
   f.add('081', (rem / 30) * dAviso, `${dAviso} dias`, `30 dias mais 3 por ano completo (${anos})${m.aviso === 'metade' ? ', pela metade no acordo' : ''} (Lei 12.506/2011).`);

@@ -77,7 +77,7 @@ export const EXIGE = {
   estrutura: ['organograma', 'areas'], moverUnidade: ['organograma.editar', 'areas.editar'], moverPessoa: ['organograma.editar'], salvarUnidade: ['areas.editar'], excluirUnidade: ['areas.editar'], centros: ['centros'], salvarCentro: ['centros.editar'],
   equipe: ['equipe'], fila: ['aprovacoes'], decidir: ['aprovacoes.ponto', 'aprovacoes.rh'], escalaEquipe: ['escalas'], trocar: ['escalas.editar'], conferirEscalas: ['escalas.importar'], importarEscalas: ['escalas.importar'], exportarEscala: ['escalas.importar'], conferirJornadas: ['jornadas.criar'], importarJornadas: ['jornadas.criar'], saldos: ['saldos'], alertas: ['alertas'],
   jornadas: ['jornadas'], criarJornada: ['jornadas.criar'], excluirJornada: ['jornadas.criar'], vincularJornada: ['jornadas.vincular', 'colaboradores.editar'], locais: ['locais'], salvarLocal: ['locais.editar'], removerLocal: ['locais.editar'],
-  regras: ['regras', 'extras'], salvarRegras: ['regras.editar', 'extras.editar'], removerRegras: ['regras.editar'], salvarFeriado: ['regras.editar'], salvarEmpresa: ['regras.empresa'],
+  regras: ['regras', 'extras'], salvarRegras: ['regras.editar', 'extras.editar'], removerRegras: ['regras.editar', 'extras.editar'], simularExtras: ['extras.editar'], salvarFeriado: ['regras.editar'], salvarEmpresa: ['regras.empresa'],
   fechamento: ['fechamento'], fecharMes: ['fechamento.fechar'], reabrirMes: ['fechamento.reabrir'],
   empresas: ['empresas'], salvarEmpresaGrupo: ['empresas.editar'], resumoFolhas: ['folha'],
   folha: ['folha'], fecharFolha: ['folha.fechar'], reabrirFolha: ['folha.reabrir'], contratos: ['contratos'], salvarContrato: ['contratos.editar'], reajustar: ['contratos.reajustar'],

@@ -1,4 +1,5 @@
 // Casos de uso e permissões. Toda tela (e a API) passa por `chamar(usuarioId, acao, params)`.
+import { somarEventos } from './eventos.js';
 import { abs, agoraEm, dataDe, dataValida, mesValido, somaDias, diaSemana, segundaDe, fimDoMes, dias, hora, hhmm, lerHora } from './datas.js';
 import { TIPOS_DIA, textoFaixas, CAMPOS, LEGAIS, AFASTAMENTOS, vigencias, validarValores, feriadosNacionais } from './regras.js';
 import { planoDo, previsto, apurarPeriodo, extratoBanco, conferirSemana, mediaMensal, totais, inicioJanela } from './clt.js';
@@ -137,6 +138,9 @@ export class Servico {
   }
 
   chamarInterno(acao, u, p) { return ACOES[acao].fn.call(this, u, p); }
+
+  /** Cada regra é mudada por quem tem a tela dela. */
+  podeMudarRegras(u, chaves) { for (const k of chaves) { const t = CAMPOS.find((c) => c.k === k)?.tela || 'regras'; exigir(this.pode(u, `${t}.editar`), t === 'extras' ? 'Seu perfil não muda o banco de horas e as horas extras.' : 'Seu perfil não muda estas regras.', 403); } }
 
   // ---------- montagem de respostas ----------
   jornadaDe(c, data) { return [...(c.jornadas || [])].filter((j) => j.de <= data).sort((a, b) => b.de.localeCompare(a.de))[0]?.jornada || null; }
@@ -527,15 +531,33 @@ const ACOES = {
     let v;
     try { v = validarValores(valores); } catch (e) { throw new Erro(e.message); }
     exigir(Object.keys(v).length, 'Nenhuma regra foi alterada.');
-    for (const k of Object.keys(v)) { const t = CAMPOS.find((c) => c.k === k).tela || 'regras'; exigir(this.pode(u, `${t}.editar`), t === 'extras' ? 'Seu perfil não muda o banco de horas e as horas extras.' : 'Seu perfil não muda estas regras.', 403); }
+    this.podeMudarRegras(u, Object.keys(v));
     exigir(texto(motivo).length >= 5, 'Informe o motivo, por exemplo a convenção coletiva.');
     const velho = this.db.um('regras', de);
     this.db.por('regras', { id: de, nome: texto(motivo, 160), valores: { ...velho?.valores, ...v }, por: u.nome });
     this.auditar(u, 'Alterou regras', `A partir de ${br(de)}: ${Object.entries(v).map(([k, x]) => (k === 'desdobra' ? `desdobramento: ${Object.entries(x).map(([d, f]) => `${TIPOS_DIA[d]} ${textoFaixas(f)}`).join('; ')}` : `${k}=${x}`)).join(', ')}. ${motivo}`);
   }),
+  /** Recalcula um mês com as regras propostas, sem gravar. Só horas: não mostra salário. */
+  simularExtras: L(function (u, { valores, mes }) {
+    exigir(mesValido(mes) && mes <= this.hoje().slice(0, 7), 'Mês inválido.');
+    let v;
+    try { v = validarValores(valores); } catch (e) { throw new Erro(e.message); }
+    this.podeMudarRegras(u, Object.keys(v));
+    const c = this.ctx(), regrasEm = (d) => ({ ...c.regrasEm(d), ...v }), antes = [], depois = [], mudam = [];
+    for (const col of this.db.todos('colaboradores').filter((x) => inicioDe(x) <= fimDoMes(mes) && (!x.desligamento || x.desligamento >= `${mes}-01`))) {
+      const de = inicioDe(col) > `${mes}-01` ? inicioDe(col) : `${mes}-01`, ate = [fimDoMes(mes), this.hoje(), col.desligamento || '9'].sort()[0];
+      const a = this.dias(col).filter((d) => d.data.startsWith(mes)), b = de > ate ? [] : apurarPeriodo(col, de, ate, { ...c, regrasEm, marcacoes: c.marc.get(col.id) || [], afastamentos: c.afast.get(col.id) || [] });
+      const [x, y] = [totais(a).eventos, totais(b).eventos];
+      antes.push(x); depois.push(y);
+      if (JSON.stringify(x) !== JSON.stringify(y)) mudam.push(col.nome);
+    }
+    const so = (l) => somarEventos(l.map((x) => x.filter((e) => ['HE', 'BANCO_CREDITO', 'BANCO_DEBITO', 'ATRASO', 'SAIDA_ANTECIPADA', 'ADC_NOTURNO'].includes(e.ev)).map(({ dia, ...e }) => e)));
+    return { mes, antes: so(antes), depois: so(depois), mudam };
+  }),
   removerRegras: M(function (u, { de }) {
     exigir(this.db.um('regras', de), 'Versão não encontrada.', 404);
     exigir(!this.db.todos('fechamentos').some((f) => f.id >= de.slice(0, 7)), 'Esta versão já foi usada em mês fechado.');
+    this.podeMudarRegras(u, Object.keys(this.db.um('regras', de).valores));
     this.db.tirar('regras', de);
     this.auditar(u, 'Removeu versão de regras', br(de));
   }),

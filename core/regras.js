@@ -12,8 +12,9 @@ export const CAMPOS = [
   { g: 'Intervalo', k: 'intervaloCurto', t: 'min', n: 'Mínimo em jornada de 4h a 6h', ref: 'CLT art. 71 §1º', min: 0, max: 60 },
   { g: 'Intervalo', k: 'intervaloMax', t: 'min', n: 'Máximo de intervalo', ref: 'CLT art. 71', min: 30, max: 600 },
   { g: 'Intervalo', k: 'tolIntervalo', t: 'min', n: 'Redução de intervalo tolerada', ref: 'TST, Tema 14', min: 0, max: 15 },
-  { g: 'Hora extra', k: 'heNormal', t: 'pct', tela: 'extras', n: 'Adicional do saldo do banco pago em dinheiro', ref: 'CF art. 7º XVI', min: 0, max: 300 },
-  { g: 'Hora extra', k: 'heRepouso', t: 'pct', tela: 'extras', n: 'Adicional em repouso e feriado', ref: 'Lei 605/49 art. 9º', min: 0, max: 300 },
+  { g: 'Hora extra', k: 'heNormal', t: 'pct', tela: 'extras', n: 'Adicional do saldo do banco pago em dinheiro', ref: 'CF art. 7º XVI', min: 50, max: 300 },
+  { g: 'Hora extra', k: 'heRepouso', t: 'pct', tela: 'extras', n: 'Adicional em repouso e feriado', ref: 'Lei 605/49 art. 9º', min: 50, max: 300 },
+  { g: 'Hora extra', k: 'heNoturnaBase', t: 'bool', tela: 'extras', n: 'Adicional noturno entra na base da hora extra', ref: 'OJ 97 da SDI-1 do TST' },
   { g: 'Hora extra', k: 'maxExtra', t: 'min', tela: 'extras', n: 'Limite de horas extras por dia', ref: 'CLT art. 59', min: 0, max: 240 },
   { g: 'Banco de horas', k: 'bancoMeses', t: 'int', tela: 'extras', n: 'Validade do crédito em meses (0 = mesmo mês)', ref: 'CLT art. 59 §§2º, 5º e 6º: 12 coletivo, 6 individual, 0 tácito', min: 0, max: 12 },
   { g: 'Banco de horas', k: 'bancoNegativo', t: 'bool', tela: 'extras', n: 'Permitir folga que deixe o saldo negativo', ref: 'Política da empresa' },
@@ -35,7 +36,7 @@ export const CAMPOS = [
 export const PADRAO = {
   limiteSemanal: 2640, repousosSemana: 1, repousoMedia: false, maxDiario: 600, divisor: 220, interjornada: 660,
   tolMarcacao: 5, tolDia: 10, intervaloMin: 60, intervaloCurto: 15, intervaloMax: 120, tolIntervalo: 5,
-  heNormal: 50, heRepouso: 100, maxExtra: 120, bancoMeses: 6, bancoNegativo: false, bancoRepouso: false, bancoNegMax: 0, bancoTeto: 0, bancoAtrasos: true, desdobra: null,
+  heNormal: 50, heRepouso: 100, heNoturnaBase: true, maxExtra: 120, bancoMeses: 6, bancoNegativo: false, bancoRepouso: false, bancoNegMax: 0, bancoTeto: 0, bancoAtrasos: true, desdobra: null,
   noiteInicio: 1320, noiteFim: 300, noitePct: 20, noiteReduzida: true, noiteProrroga: true,
   diasPaternidade: 5, diasCasamento: 3, diasLuto: 2,
 };
@@ -124,19 +125,26 @@ export function desdobramento(r) {
   const rep = [{ ate: null, destino: r.bancoRepouso ? 'banco' : 'pagar', pct: r.heRepouso, credito: 100 }];
   return { util, sabado: util, folga: util, dsr: rep, feriado: rep };
 }
-/** Divide os minutos extras de um dia. Quem não tem banco de horas recebe tudo, com o adicional da faixa. */
-export function dividir(faixas, min, regime) {
-  const pagos = new Map();
-  let ini = 0, banco = 0;
-  for (const f of faixas) {
-    const fim = f.ate ?? Infinity, q = Math.max(0, Math.min(min, fim) - ini);
-    ini = fim;
-    if (!q) continue;
-    if (f.destino === 'banco' && regime === 'banco') banco += Math.round((q * f.credito) / 100);
-    else pagos.set(f.pct, (pagos.get(f.pct) || 0) + q);
+/**
+ * Distribui as horas além do previsto nas faixas, na ordem em que aconteceram. partes = [{ noite, min }].
+ * Quem não tem banco de horas recebe tudo, com o adicional da faixa.
+ */
+export function dividir(faixas, partes, regime) {
+  const m = new Map();
+  let k = 0, usado = 0;
+  for (const p of partes) {
+    let resta = p.min;
+    while (resta > 0) {
+      while (faixas[k].ate != null && usado >= faixas[k].ate) k++;
+      const f = faixas[k], q = Math.min(resta, (f.ate ?? Infinity) - usado), ch = `${k}|${p.noite}`;
+      const x = m.get(ch) || { destino: f.destino === 'banco' && regime === 'banco' ? 'banco' : 'pagar', pct: f.pct, credito: f.credito, noite: p.noite, min: 0 };
+      x.min += q; m.set(ch, x); usado += q; resta -= q;
+    }
   }
-  return { banco, pagos: [...pagos].map(([pct, m]) => ({ pct, min: m })) };
+  return [...m.values()].map((x) => ({ ...x, cred: x.destino === 'banco' ? Math.round((x.min * x.credito) / 100) : 0 }));
 }
+/** Quantas horas normais vale cada hora extra. O adicional noturno entra na base (OJ 97 da SDI-1 do TST). */
+export const fatorExtra = (x) => (1 + (x.ad || 0) / 100) * (1 + x.pct / 100);
 export const textoFaixas = (faixas) => faixas.map((f, i) => `${f.ate == null ? (i ? 'depois' : 'tudo') : `até ${hm(f.ate)}`} ${f.destino === 'banco' ? `no banco${f.credito !== 100 ? ` (1h vale ${hm(Math.round(f.credito * 0.6))})` : ''}` : `pago com ${f.pct}%`}`).join(', ');
 function lerFaixas(x) {
   const out = {}, inteiro = (n, a, b) => Number.isInteger(n) && n >= a && n <= b;
@@ -148,7 +156,7 @@ function lerFaixas(x) {
       const fim = i === l.length - 1;
       if (fim ? f.ate != null : !inteiro(f.ate, ant + 1, 1440)) throw new Error(fim ? `${nome}: a última faixa não tem limite de horas.` : `${nome}: cada faixa precisa terminar depois da anterior.`);
       if (!['banco', 'pagar'].includes(f.destino)) throw new Error(`${nome}: escolha banco ou pagamento.`);
-      if (!inteiro(f.pct, 0, 300)) throw new Error(`${nome}: o adicional vai de 0 a 300%.`);
+      if (!inteiro(f.pct, 50, 300)) throw new Error(`${nome}: o adicional vai de 50% (mínimo da Constituição) a 300%.`);
       if (!inteiro(f.credito, 100, 300)) throw new Error(`${nome}: cada hora no banco vale de 1 a 3 horas.`);
       ant = f.ate; return { ate: fim ? null : f.ate, destino: f.destino, pct: f.pct, credito: f.credito };
     });

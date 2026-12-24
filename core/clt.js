@@ -1,4 +1,5 @@
 // Motor de cálculo: funções puras, sem banco de dados nem relógio.
+import { eventosDoDia, somarEventos } from './eventos.js';
 import { desdobramento, dividir } from './regras.js';
 import { DIA, abs, diaNum, diaSemana, somaDias, somaMeses, segundaDe, fimDoMes, dias, hhmm } from './datas.js';
 
@@ -28,18 +29,51 @@ const paresPlano = (p) => (p.tipo !== 'trabalho' ? [] : p.bs != null ? [[p.s, p.
 const soma = (pares) => pares.reduce((a, [i, f]) => a + f - i, 0);
 const cruza = ([a, b], [c, d]) => Math.max(0, Math.min(b, d) - Math.max(a, c));
 
-/** Minutos de relógio dentro do período noturno, com prorrogação (Súmula 60 II). */
+/** Períodos noturnos que alcançam a jornada, com prorrogação (Súmula 60 II). */
+function janelasNoturnas(pares, r, doze) {
+  const ini = pares[0][0], fim = pares[pares.length - 1][1], out = [];
+  for (let d = Math.floor(ini / DIA) - 1; d <= Math.floor(fim / DIA); d++) {
+    const a = d * DIA + r.noiteInicio, b = d * DIA + r.noiteFim + (r.noiteFim <= r.noiteInicio ? DIA : 0);
+    out.push([a, b]);
+    if (r.noiteProrroga && !doze && ini <= a && fim > b) out.push([b, fim]);
+  }
+  return out;
+}
+/** Minutos de relógio dentro do período noturno. */
 export function minutosNoturnos(pares, r, doze = false) {
   if (!pares.length) return 0;
-  const ini = pares[0][0], fim = pares[pares.length - 1][1];
-  let total = 0;
-  for (let d = Math.floor(ini / DIA) - 1; d <= Math.floor(fim / DIA); d++) {
-    const a = d * DIA + r.noiteInicio;
-    const b = d * DIA + r.noiteFim + (r.noiteFim <= r.noiteInicio ? DIA : 0);
-    total += pares.reduce((s, p) => s + cruza(p, [a, b]), 0);
-    if (r.noiteProrroga && !doze && ini <= a && fim > b) total += pares.reduce((s, p) => s + cruza(p, [b, fim]), 0);
+  return janelasNoturnas(pares, r, doze).reduce((t, j) => t + pares.reduce((s, p) => s + cruza(p, j), 0), 0);
+}
+/**
+ * Separa em diurno e noturno os `min` minutos além do previsto, na ordem em que aconteceram.
+ * Conta de trás para frente o que ficou fora do horário da escala; se faltar (abono parcial, por exemplo), completa com o fim da jornada.
+ */
+function partesAlem(d, plano, min, r) {
+  if (min <= 0 || !d.pares.length) return [];
+  const jan = janelasNoturnas(d.pares, r, plano.doze), esc = d.previsto ? paresPlano(plano) : [], peso = r.noiteReduzida ? 60 / 52.5 : 1;
+  const cortes = [...new Set([...d.pares, ...jan, ...esc].flat())].sort((a, b) => a - b), dentro = (l, a, b) => l.some(([x, y]) => x <= a && b <= y), seg = [];
+  for (let i = 0; i + 1 < cortes.length; i++) {
+    const a = cortes[i], b = cortes[i + 1];
+    if (dentro(d.pares, a, b)) { const noite = dentro(jan, a, b); seg.push({ a, noite, fora: !dentro(esc, a, b), min: (b - a) * (noite ? peso : 1) }); }
   }
-  return total;
+  const usados = [];
+  let falta = min;
+  for (const fora of [true, false]) for (const s of seg.filter((x) => x.fora === fora).reverse()) {
+    if (falta <= 1e-6) break;
+    const q = Math.min(falta, s.min); falta -= q; usados.push({ a: s.a + (s.min - q), noite: s.noite, min: q });
+  }
+  // Arredonda pelo acumulado, para a soma fechar no minuto.
+  const out = [];
+  let ac = 0, dado = 0;
+  for (const u of usados.sort((x, y) => x.a - y.a)) {
+    ac += u.min; const n = Math.round(ac + 1e-6) - dado; dado += n;
+    if (out.at(-1)?.noite === u.noite) out.at(-1).min += n; else out.push({ noite: u.noite, min: n });
+  }
+  if (dado !== min && out.length) out.at(-1).min += min - dado;
+  // O arredondamento da hora reduzida não pode deixar a parte noturna maior que a noite do dia.
+  const n = out.filter((x) => x.noite).reduce((t, x) => t + x.min, 0), sobra = n - d.noturno;
+  if (sobra > 0) { out.findLast((x) => x.noite).min -= sobra; const di = out.find((x) => !x.noite); if (di) di.min += sobra; else out.unshift({ noite: false, min: sobra }); }
+  return out.filter((x) => x.min > 0);
 }
 const bonusNoturno = (min, r) => (r.noiteReduzida ? Math.round(min * (60 / 52.5 - 1)) : 0);
 
@@ -67,7 +101,7 @@ export function inicioJanela(col, data, ctx) {
 export function apurarDia({ data, plano, marcacoes = [], afastamento = null, feriado = null, regime = 'banco', anterior = null, agora = Infinity, fimJanela = 0, r }) {
   const d = {
     data, tipo: plano.tipo, plano, feriado: feriado?.nome || null, afastamento: afastamento?.tipo || null, marcacoes,
-    pares: [], trabalhado: 0, previsto: 0, noturno: 0, saldo: 0, banco: 0, he50: 0, he100: 0, pagos: [], desconto: 0, falta: false,
+    pares: [], trabalhado: 0, previsto: 0, noturno: 0, saldo: 0, banco: 0, he50: 0, he100: 0, pagos: [], adcNoturno: 0, tipoDia: null, eventos: [], desconto: 0, falta: false,
     intervalo: 0, intervaloDevido: 0, interjornadaDevida: 0, abonado: 0, alertas: [], fechado: agora >= fimJanela, situacao: 'ok',
   };
   const alerta = (cod, msg, ref) => d.alertas.push({ cod, msg, ref });
@@ -116,7 +150,8 @@ export function apurarDia({ data, plano, marcacoes = [], afastamento = null, fer
     alerta('intervalo_max', `Intervalo de ${hhmm(d.intervalo)}, acima do máximo de ${hhmm(r.intervaloMax)}.`, 'CLT art. 71');
   }
 
-  d.saldo = d.trabalhado - d.previsto;
+  const bruto = d.trabalhado - d.previsto;
+  d.saldo = bruto;
   // Tolerância: até X min por marcação e Y no dia; passou disso, conta tudo (Súmula 366 do TST).
   if (plano.tipo === 'trabalho' && d.previsto && !d.abonado && marcacoes.length) {
     const intPlano = plano.bs != null ? plano.be - plano.bs : 0;
@@ -126,10 +161,15 @@ export function apurarDia({ data, plano, marcacoes = [], afastamento = null, fer
   }
 
   const emRepouso = plano.tipo === 'dsr' || feriadoVale;
+  d.tipoDia = feriadoVale ? 'feriado' : plano.tipo === 'dsr' ? 'dsr' : diaSemana(data) === 6 ? 'sabado' : plano.tipo === 'folga' ? 'folga' : 'util';
+  const partes = partesAlem(d, plano, bruto, r);
+  const itens = d.saldo > 0 ? dividir(desdobramento(r)[d.tipoDia], partes, regime).map((x) => ({ ...x, ad: x.noite && r.heNoturnaBase ? r.noitePct : 0 })) : [];
+  // O que já leva o adicional noturno na base da extra não recebe o adicional outra vez.
+  d.adcNoturno = d.noturno - itens.reduce((n, x) => n + (x.destino === 'pagar' && x.ad ? x.min : 0), 0);
   if (d.saldo > 0) {
-    const tipoDia = feriadoVale ? 'feriado' : plano.tipo === 'dsr' ? 'dsr' : diaSemana(data) === 6 ? 'sabado' : plano.tipo === 'folga' ? 'folga' : 'util';
-    const x = dividir(desdobramento(r)[tipoDia], d.saldo, regime), pago = x.pagos.reduce((n, p) => n + p.min, 0);
-    d.banco = x.banco; d.pagos = x.pagos.map((p) => ({ ...p, rep: emRepouso })); d[emRepouso ? 'he100' : 'he50'] = pago;
+    const pagos = itens.filter((x) => x.destino === 'pagar');
+    d.banco = itens.reduce((n, x) => n + x.cred, 0); d.pagos = pagos.map(({ pct, noite, ad, min }) => ({ pct, noite, ad, min, rep: emRepouso }));
+    d[emRepouso ? 'he100' : 'he50'] = pagos.reduce((n, x) => n + x.min, 0);
     if (emRepouso) alerta('repouso', `Trabalho em ${feriadoVale ? 'feriado' : 'dia de repouso'}: ${hhmm(d.saldo)}. É pago em dobro se não houver folga compensatória.`, 'Lei 605/49 art. 9º');
     else if (d.saldo > r.maxExtra) alerta('extra', `${hhmm(d.saldo)} de hora extra; o limite é ${hhmm(r.maxExtra)} por dia.`, 'CLT art. 59');
   } else if (d.saldo < 0) {
@@ -140,6 +180,7 @@ export function apurarDia({ data, plano, marcacoes = [], afastamento = null, fer
     } else if (regime === 'banco' && r.bancoAtrasos) d.banco = d.saldo;
     else d.desconto = -d.saldo;
   }
+  d.eventos = eventosDoDia(d, { partes, itens, bruto, noiteRelogio: noite });
   if (!plano.doze && real > r.maxDiario) alerta('maximo', `${hhmm(real)} trabalhadas; o máximo diário é ${hhmm(r.maxDiario)}.`, 'CLT art. 59');
   if (afastamento && afastamento.tipo !== 'folga_banco' && !afastamento.minutos && marcacoes.length) {
     alerta('afastado', 'Há marcação em dia de afastamento.', 'Conferir com o RH');
@@ -254,17 +295,18 @@ export function mediaMensal(col, mes, ctx) {
 }
 
 export function totais(ds) {
-  const t = { previsto: 0, trabalhado: 0, noturno: 0, he50: 0, he100: 0, desconto: 0, banco: 0, abonado: 0, intervaloDevido: 0, interjornadaDevida: 0, faltas: 0, incompletos: 0, repousosPerdidos: 0, atraso: 0, faltaMin: 0 };
+  const t = { previsto: 0, trabalhado: 0, noturno: 0, adcNoturno: 0, he50: 0, he100: 0, desconto: 0, banco: 0, abonado: 0, intervaloDevido: 0, interjornadaDevida: 0, faltas: 0, incompletos: 0, repousosPerdidos: 0, atraso: 0, faltaMin: 0 };
   const semanas = new Set(), extras = new Map();
   for (const d of ds) {
     if (!d.fechado) continue;
-    for (const p of d.pagos) { const k = `${p.rep}${p.pct}`, x = extras.get(k) || { pct: p.pct, rep: p.rep, min: 0 }; x.min += p.min; extras.set(k, x); }
-    for (const k of ['previsto', 'trabalhado', 'noturno', 'he50', 'he100', 'desconto', 'banco', 'abonado', 'intervaloDevido', 'interjornadaDevida']) t[k] += d[k];
+    for (const p of d.pagos) { const k = `${p.rep}|${p.pct}|${p.noite}|${p.ad}`, x = extras.get(k) || { pct: p.pct, rep: p.rep, noite: p.noite, ad: p.ad, min: 0 }; x.min += p.min; extras.set(k, x); }
+    for (const k of ['previsto', 'trabalhado', 'noturno', 'adcNoturno', 'he50', 'he100', 'desconto', 'banco', 'abonado', 'intervaloDevido', 'interjornadaDevida']) t[k] += d[k];
     t[d.falta ? 'faltaMin' : 'atraso'] += d.desconto;
     if (d.falta) { t.faltas++; semanas.add(segundaDe(d.data)); }
     if (d.situacao === 'incompleto') t.incompletos++;
   }
-  t.extras = [...extras.values()].sort((a, b) => a.rep - b.rep || a.pct - b.pct);
+  t.extras = [...extras.values()].sort((a, b) => a.rep - b.rep || a.pct - b.pct || a.noite - b.noite);
   t.repousosPerdidos = semanas.size;
+  t.eventos = somarEventos([...ds.map((d) => (d.fechado ? d.eventos : [])), semanas.size ? [{ ev: 'DSR_PERDIDO', min: 0, dias: semanas.size }] : []]);
   return t;
 }

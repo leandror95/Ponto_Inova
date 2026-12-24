@@ -22,9 +22,9 @@ As referências legais vieram de conhecimento geral e de fontes secundárias. O 
 | Descontar DSR por atraso | Vir desligado. Por falta injustificada, ligado | Lei 605/49 art. 6º fala em jornada semanal não cumprida; o desconto por atraso é controverso |
 | Administrador com acesso total | Separar **parametrizar** de **ver salários e fechar folha** | Quem define a regra não deve ser quem processa o pagamento |
 
-### Falha encontrada no cálculo atual
+### Falha encontrada e corrigida na Fase 1
 
-A hora extra feita à noite é paga hoje como `hora × 1,50` mais 20% da hora simples, ou 1,70. Pela OJ 97 da SDI-1 do TST, o adicional noturno integra a base da extra: `hora × 1,20 × 1,50`, ou **1,80**. O sistema paga a menos nesse caso. A correção entra na Fase 1, porque depende de separar a extra diurna da noturna.
+A hora extra feita à noite era paga como `hora × 1,50` mais 20% da hora simples, ou 1,70. Pela OJ 97 da SDI-1 do TST, o adicional noturno integra a base da extra: `hora × 1,20 × 1,50`, ou **1,80**. O sistema pagava a menos nesse caso. Desde a Fase 1, a extra diurna e a noturna são separadas e a base inclui o adicional. Meses já fechados não foram recalculados.
 
 ## 2. Módulos e navegação
 
@@ -137,7 +137,7 @@ Escala das 13:00 às 22:00, com uma hora de intervalo. Trabalho das 13:00 às 17
 
 Com hora de R$ 20,00: `2,00 × 20 × 1,20 × 1,50 = R$ 72,00` e `0,85 × 20 × 1,20 × 1,75 = R$ 35,70`. Total: **R$ 107,70**. O dia também gera dois alertas: mais de 2h extras e mais de 10h de trabalho.
 
-A divisão 120 + 51 foi conferida com o motor em desenvolvimento. A base noturna de 1,20 ainda não está implementada.
+Este caso está nos testes automáticos (`test/desmembramento.test.js`), do dia apurado até o valor no holerite.
 
 ### Somas que precisam bater
 
@@ -392,9 +392,9 @@ A prévia do envio é uma tela do RH, em `/rh/previa`:
 | Ajuste por solicitação, sem apagar a original | Pronto; falta anexo no ajuste |
 | Regras com vigência, escalas semanal, 12x36 e ciclo | Pronto |
 | Painel e alertas do gestor | Pronto; falta aviso antes de o limite estourar |
-| Faixas por tipo de dia, fator, teto e saldo negativo do banco | Motor feito no branch `claude/extras-em-andamento`; falta a tela |
-| Extras diurnas e noturnas separadas, base noturna | Novo |
-| Apuração em eventos e espelho desmembrado | Novo |
+| Faixas por tipo de dia, fator, teto e saldo negativo do banco | Pronto na Fase 1 |
+| Extras diurnas e noturnas separadas, base noturna | Pronto na Fase 1 |
+| Apuração em eventos e espelho desmembrado | Pronto na Fase 1; os eventos são gravados no fechamento, ainda sem as tabelas da seção 4 |
 | De-para, código externo e prévia com variação | Novo; as rubricas já têm código |
 | Estados do fechamento, versões, corte e retroativos | Novo; hoje só aberto e fechado, por mês civil |
 | Política por sindicato, área e pessoa | Novo; hoje é uma por cliente |
@@ -404,13 +404,13 @@ A prévia do envio é uma tela do RH, em `/rh/previa`:
 
 | Fase | Entrega | Pronta quando |
 | --- | --- | --- |
-| **1. Desmembramento** | Eventos por dia, extra noturna corrigida, espelho e PDF desmembrados, tela de faixas com simulador | As somas batem em todos os dias do exemplo e o caso da seção 3 paga R$ 107,70 |
+| **1. Desmembramento (concluída)** | Eventos por dia, extra noturna corrigida, espelho e PDF desmembrados, tela de faixas com simulador | As somas batem em todos os dias do exemplo e o caso da seção 3 paga R$ 107,70 |
 | **2. Folha** | De-para, prévia com variação, exportação por código externo | Evento sem rubrica impede o envio |
 | **3. Fechamento** | Quatro estados, versões, data de corte e diferenças | Reabrir preserva a versão anterior |
 | **4. Governança** | Perfis revisados, auditoria com antes e depois, política por sindicato e área | Mudar uma regra mostra autor, valor antigo e novo |
 | **5. Integrações** | Sobreaviso, relógios, API, AFD e AEJ | Arquivos validados com o leiaute oficial |
 
-A Fase 1 vem primeiro porque corrige um pagamento a menor e porque todas as outras leem os eventos que ela cria.
+A Fase 1 veio primeiro porque corrigia um pagamento a menor e porque todas as outras leem os eventos que ela criou.
 
 ## 9. Decisões em aberto
 

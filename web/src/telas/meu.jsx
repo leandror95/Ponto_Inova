@@ -4,6 +4,7 @@ import { CalendarPlus, Check, ChevronDown, Fingerprint, Hourglass, Inbox, Megaph
 import { api } from '#api';
 import { useApi, useApp } from '@/lib/app';
 import { PdfEspelho, PdfRecibo } from '@/components/documento';
+import { Desmembramento, NotaNoturna } from '@/components/horas';
 import { salvar } from '@/lib/arquivo';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -103,18 +104,19 @@ export function Inicio() {
 }
 
 export function Espelho() {
-  const { eu, rota, mudar, ir, feito } = useApp(), { pedir, ajustar } = usePedidos(), confirmar = useConfirmar(), mesHoje = eu.hoje.slice(0, 7), mes = rota.mes || mesHoje;
+  const { eu, rota, mudar, ir, feito, abrir } = useApp(), { pedir, ajustar } = usePedidos(), confirmar = useConfirmar(), mesHoje = eu.hoje.slice(0, 7), mes = rota.mes || mesHoje;
   return <Dados acao="espelho" params={{ col: rota.col, mes }}>{(e) => {
     const meu = e.col.id === eu.id, r = e.resumo; let a = 480, b = 1080;
     for (const d of e.dias) { const z = diaNum(d.data) * DIA; for (const t of [...d.marcacoes, ...(d.plano.tipo === 'trabalho' ? [d.plano.s, d.plano.e] : [])]) { a = Math.min(a, t - z - 30); b = Math.max(b, t - z + 30); } }
     return <><Topo titulo={meu ? 'Espelho de ponto' : e.col.nome} texto={meu ? 'Confira os dias, veja os alertas e peça ajustes.' : `${e.col.cargo}, matrícula ${e.col.matricula}, ${e.col.jornada}`}>{!meu && <Button variant="outline" onClick={() => ir(rota.volta || 'saldos', { mes })}>Voltar</Button>}<SeletorMes valor={mes} max={mesHoje} mudar={(m) => mudar({ mes: m })} /></Topo>
       <Numeros itens={[[hhmm(r.trabalhado), `trabalhadas de ${hhmm(r.previsto)}`], e.col.regime === 'banco' && [textoSaldo(r.banco), 'no banco neste mês', r.banco < 0 ? 'ruim' : 'ok'], [hhmm(r.he50), 'extras a pagar'], [hhmm(r.he100), 'em repouso ou feriado'], [hhmm(r.noturno), 'noturnas'], [r.faltas, r.faltas === 1 ? 'falta' : 'faltas', r.faltas ? 'ruim' : undefined]]} />
       <div className="flex flex-wrap items-center gap-2">{e.fechado && <Estado de={['', 'Mês fechado pelo RH']} />}{r.assinado ? <Estado de={['ok', 'Espelho confirmado']} /> : e.assinatura ? <Estado de={['ruim', 'Mudou depois da confirmação']} /> : null}{e.podeAssinar && !r.assinado && <Button onClick={() => confirmar(`Confirmar ${nomeMes(mes)}?`, 'Você declara que conferiu as marcações do mês. Se algo mudar depois, o sistema pede uma nova confirmação.', 'Confirmar espelho', async () => { await api('assinar', { mes }); feito('Espelho confirmado.'); })}><Check />Confirmar espelho</Button>}<PdfEspelho col={rota.col} mes={mes} /><Suave>Faixa clara: previsto. Faixa cheia: trabalhado. Sublinhado: incluído por ajuste.</Suave></div>
+      {r.eventos?.length > 0 && <Painel titulo="Desmembramento do mês" texto="Como cada hora foi classificada até o último dia encerrado."><Desmembramento eventos={r.eventos} />{r.eventos.some((x) => x.ev === 'HORA_REDUZIDA') && <NotaNoturna />}</Painel>}
       <Tabela chave="data" linhas={e.dias} vazio="Não há registros neste mês." fraco={(d) => d.futuro} cols={[
         { n: 'Dia', f: (d) => comDia(d.data) },
         { n: 'Marcações', f: (d) => (d.marcacoes.length ? <span className="inline-flex flex-wrap gap-x-2.5">{d.registros.map((m) => (m.origem === 'ajuste' ? <u key={m.id} title={`Incluída por ajuste: ${m.motivo}`} className="underline-offset-4">{hora(m.t)}</u> : <span key={m.id}>{hora(m.t)}</span>))}</span> : <span className="text-muted-foreground">{rotuloDia(d)}</span>) },
         { n: 'Linha do dia', largo: true, cls: 'w-1/4', f: (d) => { const z = diaNum(d.data) * DIA; return d.futuro && d.plano.tipo !== 'trabalho' ? null : <Regua d={d} dom={[z + a, z + b]} ruim={d.alertas.length > 0} />; } },
-        { n: 'Trabalhado', num: 1, pc: 1, f: (d) => (!d.futuro && d.trabalhado ? hhmm(d.trabalhado) : '') }, { n: 'Previsto', num: 1, pc: 1, f: (d) => (d.previsto ? hhmm(d.previsto) : '') }, { n: 'Saldo', num: 1, f: (d) => (d.futuro || !d.fechado ? '' : <Saldo min={d.saldo} />) },
+        { n: 'Trabalhado', num: 1, pc: 1, f: (d) => (!d.futuro && d.trabalhado ? hhmm(d.trabalhado) : '') }, { n: 'Previsto', num: 1, pc: 1, f: (d) => (d.previsto ? hhmm(d.previsto) : '') }, { n: 'Saldo', num: 1, f: (d) => (d.futuro || !d.fechado ? '' : <Saldo min={d.saldo} />) }, { n: '', f: (d) => d.eventos?.length > 0 && <Liga fn={() => abrir(`Horas de ${comDia(d.data)}`, <><Desmembramento eventos={d.eventos} colunas="sm:grid-cols-2" />{d.noturno > 0 && <NotaNoturna />}</>, { largo: true })}>Ver divisão</Liga> },
         { n: 'Observações', quebra: 1, f: (d) => { const p = e.pendentes.includes(d.data); return !d.futuro && (d.alertas.length || p) ? <span className="flex flex-wrap gap-1 max-md:justify-end">{d.alertas.map((x, i) => <span key={i} title={`${x.msg} ${x.ref}`}><Estado de={['ruim', ALERTA[x.cod]]} /></span>)}{p && <Estado de={['atencao', 'Ajuste pedido']} />}</span> : ''; } },
         { n: '', f: (d) => meu && pedir && !d.futuro && !e.fechado && !e.pendentes.includes(d.data) && <Liga fn={() => ajustar(d.data)}>Ajustar</Liga> }]} /></>;
   }}</Dados>;

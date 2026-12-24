@@ -128,3 +128,13 @@ O analisador fica em `core/formula.js` e não executa código.
 - **Fora do escopo atual:** eSocial, arquivo bancário CNAB, PLR, pensão calculada por percentual, férias coletivas, regras de menores de 18 anos, regras diferentes por sindicato na mesma empresa e estabilidades.
 - **Folha:** valide verbas, incidências e tabelas com um contador antes do primeiro pagamento. As tabelas vieram de fontes secundárias.
 - O servidor foi pensado para um único processo por banco de dados.
+
+## Banco de horas e desdobramento das extras
+
+Em **Ponto > Banco de horas e extras**, cada tipo de dia tem de 1 a 5 faixas. Cada faixa diz até quantas horas vale, se vai para o banco ou para a folha, o adicional e quanto vale cada hora no banco. A tela tem simulador e mostra o impacto no mês anterior antes de salvar.
+
+- `core/regras.js`: faixas, validação e fator da hora extra. `core/clt.js`: separa o tempo além do previsto em diurno e noturno. `core/eventos.js`: catálogo de eventos do dia (`HE_50_NOTURNA`, `ADC_NOTURNO`, `BANCO_CREDITO`...).
+- O adicional noturno entra na base da extra paga (OJ 97 da SDI-1 do TST). Extra noturna que vai para o banco mantém o adicional à parte.
+- Meses fechados guardam o que foi apurado no fechamento e não são recalculados.
+
+O projeto completo, com as próximas fases, está em `docs/arquitetura-ponto-folha.md`.

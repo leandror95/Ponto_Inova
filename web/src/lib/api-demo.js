@@ -4,7 +4,7 @@ import { PLATAFORMA, Plataforma } from '#core/plataforma.js';
 import { dadosExemplo, segundoCliente } from '#core/exemplo.js';
 
 export const demo = true;
-const CHAVE = 'inova-rh-demo-8', INICIO = { cliente: 't1', usuario: 'c1' };
+const CHAVE = 'inova-rh-demo-9', INICIO = { cliente: 't1', usuario: 'c1' };
 let plat, eu = INICIO;
 const hoje = () => new Date().toDateString();
 const registro = () => ({

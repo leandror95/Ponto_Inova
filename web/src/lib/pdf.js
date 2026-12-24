@@ -1,5 +1,6 @@
 // Documentos em PDF, A4, com a formatação da ABNT: margens de 3 cm (superior e esquerda) e 2 cm (inferior e direita),
 // Arial 12 no texto, corpo menor nas tabelas, título acima e fonte abaixo, sem linhas laterais, página no alto à direita.
+import { EVENTOS, nomeEvento, tipoEvento } from '#core/eventos.js';
 import { jsPDF } from 'jspdf';
 import { SEM, br, hhmm, hora, maiuscula, nomeMes, num, rs } from './formato';
 import { textoEscala } from './escala-texto';
@@ -85,8 +86,9 @@ function umEspelho(d, x) {
     passados.map((y) => [`${br(y.data).slice(0, 5)} ${SEM[new Date(`${y.data}T12:00Z`).getUTCDay()]}`, y.feriado && !(y.plano?.doze && y.plano.tipo === 'trabalho') ? 'Feriado' : plano(y.plano), hs(y.registradas) || '–', [y.tratadas.map((m) => `${hora(m.t)}${m.ajuste ? '*' : ''}`).join(' '), obs(y)].filter(Boolean).join(' ') || '–', y.aberto && !y.trabalhado ? '–' : y.trabalhado ? hhmm(y.trabalhado) : '–', y.noturno ? hhmm(y.noturno) : '–']),
     { total: ['Total', `Previsto ${hhmm(r.previsto)}`, '', '', hhmm(r.trabalhado), hhmm(r.noturno)], fonte: 'registros de ponto e tratamentos do sistema Inova. Nota: * marcação incluída por tratamento. A duração já considera a hora noturna reduzida.' });
   if (x.tratamentos.length) d.tabela('Tabela 2 – Marcações incluídas e desconsideradas', [{ n: 'Data', l: 19 }, { n: 'Hora', l: 13 }, { n: 'Tratamento', l: 32 }, { n: 'Motivo', l: 60 }, { n: 'Responsável', l: 36 }], x.tratamentos.map((t) => [br(t.data).slice(0, 5), t.hora, t.tipo, t.motivo, t.por]), { fonte: 'tratamentos registrados no sistema Inova.' });
-  d.tabela(`Tabela ${x.tratamentos.length ? 3 : 2} – Apuração do período`, [{ n: 'Item', l: 55 }, { n: 'Horas', l: 20, dir: 1 }, { n: '', l: 10 }, { n: 'Item', l: 55 }, { n: 'Quantidade', l: 20, dir: 1 }],
-    [['Horas extras a pagar', hhmm(r.he50), '', 'Faltas (dias)', String(r.faltas)], ['Horas em repouso ou feriado', hhmm(r.he100), '', 'Desconto (horas)', hhmm(r.desconto)], x.regime === 'banco' ? ['Banco de horas no mês', `${r.banco < 0 ? '-' : ''}${hhmm(Math.abs(r.banco))}`, '', 'Saldo do banco (horas)', `${r.saldoBanco < 0 ? '-' : ''}${hhmm(Math.abs(r.saldoBanco))}`] : null].filter(Boolean), { fonte: 'cálculo do sistema Inova.' });
+  const sinal = (m) => `${m < 0 ? '-' : ''}${hhmm(Math.abs(m))}`, qt = (e) => (e.ev === 'DSR_PERDIDO' ? `${e.dias} dia(s)` : e.ev === 'FALTA_INJUST' ? `${e.dias} dia(s), ${hhmm(e.min)}` : hhmm(e.min));
+  d.tabela(`Tabela ${x.tratamentos.length ? 3 : 2} – Desmembramento das horas do período`, [{ n: 'Grupo', l: 42 }, { n: 'Item', l: 62 }, { n: 'Tipo de dia', l: 32 }, { n: 'Quantidade', l: 24, dir: 1 }],
+    [...(r.eventos || []).map((e) => [EVENTOS[e.ev][0], nomeEvento(e), tipoEvento(e), qt(e)]), ...(x.regime === 'banco' ? [['Banco de horas', 'Resultado do mês', '', sinal(r.banco)], ['Banco de horas', 'Saldo no fim do período', '', sinal(r.saldoBanco)]] : []), ...(r.vencido ? [['Banco de horas', 'Vencido ou acima do teto, a pagar', '', hhmm(r.vencido)]] : [])], { fonte: 'cálculo do sistema Inova. Nota: a hora reduzida já está incluída nas horas noturnas.' });
   d.texto(x.confirmado ? `Conferido e confirmado eletronicamente por ${x.col.nome} em ${quando(x.confirmado.em)}. Código de verificação: ${x.confirmado.codigo}` : 'Espelho ainda sem confirmação eletrônica do trabalhador.', { tam: 10, esp: 1, depois: 0 });
   d.assinaturas([[x.col.nome, 'Trabalhador'], [x.empresa.nome, 'Empregador']]);
   d.numerar();
