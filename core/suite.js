@@ -3,6 +3,7 @@ import { dataValida, mesValido, somaDias, somaMeses, fimDoMes, diaNum } from './
 import { TABELAS, RUBRICAS, MANUAIS, MOTIVOS, tabelaEm, folhaMensal, adiantamento, decimo, reciboFerias, rescisao, periodosFerias, vencimentos, remuneracaoFixa, avos13 } from './folha.js';
 import { VARIAVEIS, analisar, mostrar, normal } from './formula.js';
 import { totais } from './clt.js';
+import { CONFIG, arquivo, deparaEm, eventoDe, extrasPossiveis, FIXOS, ordenar, quantidades, variar } from './depara.js';
 import { sha256 } from './sha256.js';
 import { ADMIN } from './acessos.js';
 import { acoesDependentes, beneficiosDe, contagem } from './dependentes.js';
@@ -54,6 +55,8 @@ export function acoesSuite({ L, M, exigir, texto }) {
     if (tipo === 'mensal' && !f.pontoFechado) return 'Feche o ponto deste mês antes: a folha usa as horas apuradas.';
     if (f.mes > s.hoje().slice(0, 7)) return 'Este mês ainda não começou.';
     if (f.semSalario.length) return `Cadastre o salário de: ${f.semSalario.join(', ')}.`;
+    const sem = ordenar(f.linhas.flatMap((l) => l.semVerba || []));
+    if (sem.length) return `Escolha em De-para a verba de: ${nomesEv(sem)}.`;
     const neg = f.linhas.filter((l) => l.liquido < 0);
     const errado = f.linhas.find((l) => l.erros);
     if (errado) return `Fórmula com problema em ${errado.nome}. ${errado.erros[0]}`;
@@ -83,8 +86,12 @@ export function acoesSuite({ L, M, exigir, texto }) {
   }
   const chave = (mes, tipo) => (tipo === 'decimo1' ? `${mes.slice(0, 4)}-11` : tipo === 'decimo2' ? `${mes.slice(0, 4)}-12` : mes);
 
+  /** De-para em vigor para a empresa da pessoa. */
+  const dpDe = (s, emp, data) => deparaEm(s.db.todos('depara'), emp.id, data, s.ctx().regrasEm(data));
+  const nomesEv = (ks) => ks.map((k) => eventoDe(k).nome).join(', ');
+
   const mensalDe = (s, c, mes, { t, r, rubricas, lanc }) => folhaMensal({
-    col: c, mes, ponto: pontoDe(s, c, mes), regras: r, t, rubricas, ferias: feriasDe(s, c.id), feriados: s.ctx().feriados, lanc, adiantado: linhaDe(s, mes, 'adiantamento', c.id)?.liquido || 0, jaFerias: feriasPagas(s, c.id, mes),
+    depara: dpDe(s, s.empregador(c), fimDoMes(mes)), col: c, mes, ponto: pontoDe(s, c, mes), regras: r, t, rubricas, ferias: feriasDe(s, c.id), feriados: s.ctx().feriados, lanc, adiantado: linhaDe(s, mes, 'adiantamento', c.id)?.liquido || 0, jaFerias: feriasPagas(s, c.id, mes),
   });
   function calcular(s, mes, tipo, emp) {
     const fim = fimDoMes(mes), t = tab(s, fim, emp), r = s.ctx().regrasEm(fim), rubricas = rubs(s), ano = mes.slice(0, 4), semSalario = [], linhas = [];
@@ -119,7 +126,7 @@ export function acoesSuite({ L, M, exigir, texto }) {
     const a = linhaDe(s, `${ano}-11`, 'decimo1', col), b = linhaDe(s, `${ano}-12`, 'decimo2', col);
     const pago13 = b ? b.proventos : a?.liquido || 0, rf = feriasPagas(s, col, mes);
     return rescisao({
-      col: c, data, motivo, avisoTrabalhado: !!avisoTrabalhado, saldoFgts: cent(saldoFgts || 0, 'Saldo do FGTS'), saldoBanco: Math.max(0, s.banco(c0).saldo), media: media(s, col, somaMeses(data, -12).slice(0, 7), mes),
+      depara: dpDe(s, s.empregador(c0), data), col: c, data, motivo, avisoTrabalhado: !!avisoTrabalhado, saldoFgts: cent(saldoFgts || 0, 'Saldo do FGTS'), saldoBanco: Math.max(0, s.banco(c0).saldo), media: media(s, col, somaMeses(data, -12).slice(0, 7), mes),
       gozados: gozados(s, c0, data), pago13, inss13Pago: b?.inss || 0, irrf13Pago: b?.irrf || 0, adiantado: linhaDe(s, mes, 'adiantamento', col)?.liquido || 0, lanc: lancamentos(s, col, mes), ferias: feriasDe(s, col), jaFerias: rf, ponto: totais(s.dias(c0).filter((d) => d.data.startsWith(mes) && d.data <= data)), regras: s.ctx().regrasEm(data), t: tab(s, data, s.empregador(c0)), rubricas: rubs(s),
     });
   }
@@ -135,6 +142,18 @@ export function acoesSuite({ L, M, exigir, texto }) {
     anda(a.refs);
     return a.texto;
   }
+  const semOrdem = (x) => [...x].sort().join('');
+  const noDepara = (s, id) => s.db.todos('depara').some((d) => Object.values(d.itens).some((i) => i.rubrica === id));
+  /** A verba escolhida precisa ter o mesmo tipo e as mesmas incidências da padrão, para o imposto não mudar. */
+  const serveEvento = (vs, e) => { const base = vs.find((v) => v.id === (e.sugestao || e.padrao)); return vs.filter((v) => v.id === base.id || (!v.sistema && !v.formula && v.tipo === base.tipo && semOrdem(v.inc) === semOrdem(base.inc))); };
+  const cfgDe = (s, id) => ({ ...CONFIG, ...s.db.um('integracoes', id) });
+  /** Quantidades do ponto de cada pessoa da empresa no mês, com o que falta para gerar o arquivo. */
+  function loteDe(s, emp, mes) {
+    const fim = fimDoMes(mes), r = s.ctx().regrasEm(fim), dp = dpDe(s, emp, fim), cfg = cfgDe(s, emp.id);
+    const linhas = s.db.todos('colaboradores').filter((c) => doMes(c, mes) && s.empregador(c).id === emp.id).sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => ({ id: c.id, matricula: c.matricula, nome: c.nome, q: quantidades(pontoDe(s, c, mes), r) }));
+    const usados = ordenar(linhas.flatMap((l) => [...l.q.keys()])), a = arquivo({ codEmpresa: emp.codigo, mes, linhas, dp, cfg });
+    return { linhas, usados, dp, cfg, a, semVerba: usados.filter((k) => !eventoDe(k).info && !dp(k).rubrica), semCodigo: usados.filter((k) => !eventoDe(k).info && !dp(k).externo) };
+  }
   function lerVerba(s, p) {
     const vs = rubs(s), velha = p.id ? vs.find((v) => v.id === p.id) : null, fixa = !!velha?.sistema;
     exigir(!p.id || velha, 'Verba não encontrada.', 404);
@@ -145,6 +164,8 @@ export function acoesSuite({ L, M, exigir, texto }) {
     exigir(nome.length >= 3 && ['P', 'D'].includes(tipo), 'Informe nome e tipo da verba.');
     exigir(/^[irfvp]*$/.test(inc) && !(inc.includes('p') && tipo === 'P'), 'Incidência inválida.');
     const v = { id: velha?.id || 'nova', codigo, nome, tipo, inc, sistema: fixa };
+    const usada = velha && !fixa && noDepara(s, velha.id);
+    exigir(!usada || (velha.tipo === tipo && semOrdem(velha.inc) === semOrdem(inc) && !texto(p.formula, 300)), 'Esta verba recebe horas do ponto no De-para. Tire ela de lá antes de mudar tipo, incidência ou fórmula.');
     const formula = lancavel(v) && texto(p.formula, 300) ? lerFormula([...vs.filter((x) => x.id !== v.id), v], v, p.formula) : null;
     return { velha, v: { ...v, formula, todos: !!formula && !!p.todos } };
   }
@@ -279,6 +300,75 @@ export function acoesSuite({ L, M, exigir, texto }) {
       const x = mensalDe(this, c, mes, { t: tab(this, fimDoMes(mes), this.empregador(c0)), r: this.ctx().regrasEm(fimDoMes(mes)), rubricas: [...rubs(this), v], lanc: [...lancamentos(this, c.id, mes).filter((l) => l.rubrica !== v.id), { rubrica: v.id, formula: v.formula }] }), i = x.itens.find((y) => y.cod === v.id);
       return { mes, nome: c.nome, valor: i?.valor || 0, memo: i?.memo || '', erro: x.erros?.[0] || null, liquido: x.liquido };
     }),
+    // ---------- de-para, prévia e envio ----------
+    depara: L(function (u, { empresa }) {
+      const emp = empresaDe(this, empresa), hoje = this.hoje(), mes = hoje.slice(0, 7), prox = somaMeses(`${mes}-01`, 1), r = this.ctx().regrasEm(prox), vs = rubs(this), versoes = this.db.todos('depara').filter((d) => d.empresa === emp.id).sort((a, b) => b.de.localeCompare(a.de));
+      const fut = [hoje, prox, ...this.db.todos('regras').map((x) => x.id).filter((d) => d > hoje)], usados = [mes, somaMeses(`${mes}-01`, -1).slice(0, 7)].flatMap((m) => loteDe(this, emp, m).usados);
+      // Vale o que está programado: quem abre a tela edita a versão mais nova.
+      const ult = [prox, ...versoes.map((v) => v.de)].sort().at(-1), dp = dpDe(this, emp, ult);
+      const ks = ordenar([...fut.flatMap((d) => extrasPossiveis(this.ctx().regrasEm(d))), ...FIXOS.map((f) => f.k), ...versoes.flatMap((v) => Object.keys(v.itens)), ...usados]);
+      const fechada = this.db.todos('folhas').filter((f) => f.empresa === emp.id && ['mensal', 'rescisao'].includes(f.tipo)).map((f) => f.mes).sort().at(-1);
+      return {
+        empresa: { id: emp.id, nome: emp.nome }, varias: this.empresas().filter((e) => e.ativa).length > 1, comeca: fechada && fechada >= mes ? somaMeses(`${fechada}-01`, 1) : `${mes}-01`,
+        lista: ks.map((k) => { const e = eventoDe(k, r), x = dp(k); return { ...e, ...x, usado: usados.includes(k), falta: !e.info && !x.rubrica, opcoes: e.info ? [] : serveEvento(vs, e).map((v) => ({ id: v.id, codigo: v.codigo, nome: v.nome })) }; }),
+        versoes: versoes.map((v) => ({ id: v.id, de: v.de, motivo: v.motivo, por: v.por, itens: Object.entries(v.itens).map(([k, i]) => ({ nome: eventoDe(k).nome, verba: i.rubrica ? vs.find((y) => y.id === i.rubrica)?.codigo : null, externo: i.externo ?? null })) })), cfg: cfgDe(this, emp.id),
+      };
+    }),
+    salvarDepara: M(function (u, { empresa, todas, de, motivo, itens }) {
+      const alvo = todas ? this.empresas().filter((e) => e.ativa) : [empresaDe(this, empresa)], vs = rubs(this), novo = {};
+      exigir(dataValida(de) && de.endsWith('-01'), 'O de-para começa no primeiro dia de um mês.');
+      exigir(texto(motivo).length >= 5, 'Informe o motivo da mudança.');
+      exigir(itens && typeof itens === 'object' && Object.keys(itens).length, 'Nada foi alterado.');
+      for (const [k, i] of Object.entries(itens)) {
+        const e = eventoDe(k); exigir(e, 'Evento desconhecido.');
+        const x = {};
+        if (i.rubrica !== undefined) { exigir(!e.info && serveEvento(vs, e).some((v) => v.id === i.rubrica), `${e.nome}: escolha uma verba do mesmo tipo e com as mesmas incidências.`); x.rubrica = i.rubrica; }
+        if (i.externo !== undefined) { exigir(/^[\w./-]{0,20}$/.test(i.externo), `${e.nome}: o código externo usa até 20 letras, números, ponto, barra ou hífen.`); x.externo = i.externo; }
+        novo[k] = x;
+      }
+      for (const emp of alvo) {
+        exigir(!this.db.todos('folhas').some((f) => f.empresa === emp.id && ['mensal', 'rescisao'].includes(f.tipo) && f.mes >= de.slice(0, 7)), `${emp.nome}: esta data alcança folhas já fechadas.`);
+        const id = `${emp.id}|${de}`, velho = this.db.um('depara', id), antes = dpDe(this, emp, de), cod = (r) => vs.find((v) => v.id === r)?.codigo || 'nenhuma', dif = [];
+        for (const [k, x] of Object.entries(novo)) { const a = antes(k); if (x.rubrica !== undefined && x.rubrica !== a.rubrica) dif.push(`${eventoDe(k).nome}: verba ${cod(a.rubrica)} → ${cod(x.rubrica)}`); if (x.externo !== undefined && x.externo !== a.externo) dif.push(`${eventoDe(k).nome}: código externo ${a.externo || 'nenhum'} → ${x.externo || 'nenhum'}`); }
+        const soma = { ...velho?.itens }; for (const [k, x] of Object.entries(novo)) soma[k] = { ...soma[k], ...x };
+        this.db.por('depara', { id, empresa: emp.id, de, motivo: texto(motivo, 160), por: u.nome, itens: soma });
+        this.auditar(u, 'Alterou de-para', `${emp.nome}, a partir de ${br(de)}. ${motivo}. ${dif.join('; ')}`);
+      }
+    }),
+    salvarIntegracao: M(function (u, { empresa, sistema, separador, horas, cabecalho, limiar }) {
+      const emp = empresaDe(this, empresa), v = { sistema: texto(sistema, 60), separador, horas, cabecalho: !!cabecalho, limiar: inteiro(limiar, 'Limite de variação', 500) }, a = cfgDe(this, emp.id);
+      exigir([';', ',', 'tab', '|'].includes(separador) && ['decimal', 'relogio', 'minutos'].includes(horas), 'Formato inválido.');
+      this.db.por('integracoes', { id: emp.id, ...v });
+      this.auditar(u, 'Alterou integração da folha', `${emp.nome}: ${Object.keys(v).filter((k) => v[k] !== a[k]).map((k) => `${k} ${a[k] === '' ? 'vazio' : a[k]} → ${v[k]}`).join('; ')}`);
+    }),
+    /** Simulação do mês: verbas, pessoas e horas contra o mês anterior. Não grava nada. */
+    previa: L(function (u, { mes, empresa }) {
+      exigir(mesValido(mes) && mes <= this.hoje().slice(0, 7), 'Mês inválido.');
+      const emp = empresaDe(this, empresa), ant = somaMeses(`${mes}-01`, -1).slice(0, 7), vs = rubs(this), lote = loteDe(this, emp, mes), loteA = loteDe(this, emp, ant), { limiar } = lote.cfg;
+      const pega = (m) => { const f = folhaDe(this, m, 'mensal', emp.id); return f ? f.linhas : calcular(this, m, 'mensal', emp).linhas; };
+      const f = this.chamarInterno('folha', u, { mes, tipo: 'mensal', empresa: emp.id }), A = pega(ant), B = f.linhas, chaves = [...new Set([...A, ...B].flatMap((l) => l.itens.map((i) => i.cod)))];
+      const por = (l, c) => l.itens.filter((i) => i.cod === c).reduce((n, i) => n + i.valor, 0), tot = (ls, c) => ls.reduce((n, l) => n + por(l, c), 0), v = (c) => vs.find((x) => x.id === c);
+      const ids = [...new Set([...B, ...A].map((l) => l.col))], horas = (lt, k) => lt.linhas.reduce((n, l) => n + (l.q.get(k) || 0), 0);
+      const verbas = chaves.map((c) => ({ id: c, codigo: v(c)?.codigo || c, nome: v(c)?.nome || c, tipo: v(c)?.tipo, ...variar(tot(A, c), tot(B, c), limiar, 5000), quem: ids.map((id) => { const a = A.find((l) => l.col === id), b = B.find((l) => l.col === id); return { nome: (b || a).nome, antes: a ? por(a, c) : 0, agora: b ? por(b, c) : 0 }; }).filter((x) => x.antes || x.agora) })).sort((a, b) => (a.tipo === b.tipo ? +a.codigo - +b.codigo : a.tipo === 'P' ? -1 : 1));
+      const pessoas = ids.map((id) => { const a = A.find((l) => l.col === id), b = B.find((l) => l.col === id), cs = [...new Set([...(a?.itens || []), ...(b?.itens || [])].map((i) => i.cod))]; return { id, nome: (b || a).nome, cargo: (b || a).cargo, ...variar(a?.liquido || 0, b?.liquido || 0, limiar, 5000), itens: cs.map((c) => ({ codigo: v(c)?.codigo || c, nome: v(c)?.nome || c, tipo: v(c)?.tipo, ...variar(a ? por(a, c) : 0, b ? por(b, c) : 0, limiar, 5000) })).sort((x, y) => (x.tipo === y.tipo ? +x.codigo - +y.codigo : x.tipo === 'P' ? -1 : 1)), eventos: (() => { const l = lote.linhas.find((x) => x.id === id); return l ? ordenar(l.q.keys()).map((k) => ({ k, nome: eventoDe(k).nome, un: eventoDe(k).un, n: l.q.get(k) })) : []; })() }; }).sort((a, b) => b.destaque - a.destaque || a.nome.localeCompare(b.nome));
+      const eventos = ordenar([...lote.usados, ...loteA.usados]).map((k) => { const e = eventoDe(k), x = lote.dp(k); return { k, nome: e.nome, un: e.un, info: !!e.info, verba: x.rubrica ? v(x.rubrica)?.codigo : null, externo: x.externo, ...variar(horas(loteA, k), horas(lote, k), limiar, e.un === 'd' ? 1 : 60) }; });
+      const ult = this.db.todos('lotes').filter((x) => x.empresa === emp.id && x.mes === mes).at(-1);
+      return {
+        mes, anterior: ant, empresa: f.empresa, limiar, fechada: f.fechada, pontoFechado: f.pontoFechado, impede: f.fechada ? null : impede(this, f, 'mensal'), totais: f.totais, liquidoAntes: A.reduce((n, l) => n + l.liquido, 0), verbas, pessoas, eventos,
+        semVerba: lote.semVerba.map((k) => eventoDe(k).nome), envio: { sistema: lote.cfg.sistema, configurado: lote.usados.some((k) => lote.dp(k).externo), linhas: lote.a.n, semCodigo: lote.semCodigo.map((k) => eventoDe(k).nome), ultimo: ult ? { em: ult.em, por: ult.por, mudou: ult.hash !== lote.a.hash } : null },
+      };
+    }),
+    /** Arquivo de eventos para outro sistema de folha. Só sai com o ponto fechado e todos os códigos definidos. */
+    exportarEventos: M(function (u, { mes, empresa }) {
+      exigir(mesValido(mes), 'Mês inválido.');
+      const emp = empresaDe(this, empresa), { a, semCodigo, cfg } = loteDe(this, emp, mes);
+      exigir(this.db.um('fechamentos', mes), 'Feche o ponto deste mês antes de gerar o arquivo.');
+      exigir(!semCodigo.length, `Informe em De-para o código externo de: ${nomesEv(semCodigo)}.`);
+      exigir(a.n, 'Não há horas para enviar neste mês.');
+      this.db.por('lotes', { id: this.id('l'), empresa: emp.id, mes, em: this.agora(), por: u.nome, linhas: a.n, hash: a.hash });
+      this.auditar(u, 'Gerou arquivo para a folha', `${emp.nome}, ${mes}: ${a.n} linhas. Código ${a.hash.slice(0, 12)}`);
+      return { conteudo: a.conteudo, linhas: a.n, nome: `eventos-${emp.codigo}-${mes}.${cfg.separador === 'tab' ? 'txt' : 'csv'}` };
+    }),
     // ---------- férias e rescisão ----------
     controleFerias: L(function (u) {
       const hoje = this.hoje();
@@ -317,7 +407,9 @@ export function acoesSuite({ L, M, exigir, texto }) {
       exigir(p.data <= this.hoje(), 'Efetive a rescisão a partir do dia do desligamento. Até lá, use a simulação.');
       exigir(!mensalFechada(this, c, p.data.slice(0, 7)), 'A folha deste mês já foi fechada.');
       if (c.papel === ADMIN) this.restaAdmin(c.id);
-      const l = calcRescisao(this, p), mes = p.data.slice(0, 7);
+      const l = calcRescisao(this, p);
+      exigir(!l.semVerba, l.semVerba && `Escolha em De-para a verba de: ${nomesEv(l.semVerba)}.`);
+      const mes = p.data.slice(0, 7);
       gravarFolha(this, u, { id: `${mes}|rescisao|${c.id}`, ref: c.id, mes, tipo: 'rescisao', linhas: [l], tabela: tab(this, p.data).de });
       this.db.por('colaboradores', { ...c, ativo: false, desligamento: p.data });
       this.auditar(u, 'Efetivou rescisão', `${c.nome}, ${MOTIVOS[p.motivo].nome}, ${br(p.data)}`);

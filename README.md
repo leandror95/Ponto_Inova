@@ -103,6 +103,15 @@ Em **Folha > Verbas**, cada verba tem um código próprio, inclusive as do siste
 
 O analisador fica em `core/formula.js` e não executa código.
 
+## De-para e prévia da folha
+
+- **Folha > De-para do ponto:** cada evento do ponto (`HE_50_NOTURNA`, `ATRASO`...) aponta para uma verba e, se houver outro sistema, para um código externo. Vale por empresa e a partir de um mês. Só aceita verba do mesmo tipo e com as mesmas incidências da padrão.
+- **Percentual novo nasce sem verba:** se uma faixa de 75% for criada em Banco de horas e extras, a folha não fecha até alguém escolher a verba dela.
+- **Folha > Prévia e envio:** compara o mês com o anterior por colaborador, verba e evento, sem gravar nada. Destaca o que passa do limite (30% por padrão) e muda pelo menos R$ 50,00 ou uma hora.
+- **Arquivo para outro sistema:** CSV em UTF-8 com horas por pessoa e código externo. Exige ponto fechado e todos os códigos. O sistema guarda o hash de cada arquivo e avisa se o ponto ou os códigos mudaram depois.
+
+O código fica em `core/depara.js`.
+
 ## Folha
 
 - Cálculo em `core/folha.js` (funções puras, em centavos); fluxos em `core/suite.js`; telas em `web/src/telas/folha.jsx`.

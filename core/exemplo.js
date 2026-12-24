@@ -78,7 +78,7 @@ export function dadosExemplo(ms = Date.now()) {
   const TELAS_PONTO = ['equipe', 'aprovacoes', 'aprovacoes.ponto', 'aprovacoes.rh', 'escalas', 'escalas.editar', 'escalas.passado', 'saldos', 'alertas', 'jornadas', 'jornadas.criar', 'jornadas.vincular', 'locais', 'locais.editar', 'fechamento', 'fechamento.fechar', 'fechamento.exportar'];
   const MEU = ['inicio', 'espelho', 'banco', 'pedidos', 'escala', 'holerites', 'mural'];
   db.por('perfis', { id: 'pf1', nome: 'RH do ponto', descricao: 'Cuida do ponto e do cadastro, sem ver salários.', ...limpar({ escopo: 'empresa', perms: [...MEU, 'painel', 'organograma', 'colaboradores', 'colaboradores.editar', 'colaboradores.banco', 'ferias', 'publicacoes', 'publicacoes.publicar', ...TELAS_PONTO] }) });
-  db.por('perfis', { id: 'pf2', nome: 'Contador', descricao: 'Consulta o fechamento e a folha, sem alterar nada.', ...limpar({ escopo: 'empresa', perms: ['centros', 'fechamento', 'fechamento.exportar', 'folha', 'folha.exportar', 'contratos', 'lancamentos', 'tabelas'] }) });
+  db.por('perfis', { id: 'pf2', nome: 'Contador', descricao: 'Consulta o fechamento e a folha, sem alterar nada.', ...limpar({ escopo: 'empresa', perms: ['centros', 'fechamento', 'fechamento.exportar', 'folha', 'folha.exportar', 'previa', 'previa.exportar', 'depara', 'contratos', 'lancamentos', 'tabelas'] }) });
   db.por('externos', { id: 'u2', nome: 'Vicente Amaral', email: 'vicente@aurora.exemplo', cargo: 'Diretor', papel: 'admin', externo: true, ativo: true });
   db.por('externos', { id: 'u1', nome: 'Paulo Siqueira', email: 'paulo@contabil.exemplo', cargo: 'Contador', papel: 'pf2', externo: true, ativo: true });
   db.por('colaboradores', { ...db.um('colaboradores', 'c12'), acesso: limpar({ escopo: 'empresa', perms: [...MEU, 'publicacoes', 'publicacoes.publicar'] }) });
@@ -128,6 +128,10 @@ export function dadosExemplo(ms = Date.now()) {
   // Códigos do cliente e pensão calculada: 30% da verba 5 (salário).
   rhf('salvarVerba', { id: '001', codigo: '5' });
   rhf('salvarVerba', { id: '131', codigo: '131', formula: 'V5 * 30%' });
+  // Uma empresa também envia as horas para um sistema de folha externo; a outra ainda não configurou os códigos.
+  const ext = { HE_50_DIURNA: '0101', HE_50_NOTURNA: '0102', HE_100_DIURNA_REPOUSO: '0110', HE_100_NOTURNA_REPOUSO: '0111', BANCO_HORAS_VENCIDO: '0120', ADC_NOTURNO: '0205', INTRAJORNADA_SUPRIMIDA: '0210', INTERJORNADA_SUPRIMIDA: '0211', ATRASO: '0301', FALTA_INJUST: '0302', DSR_PERDIDO: '0303' };
+  rhf('salvarDepara', { empresa: 'm1', de: `${m0}-01`, motivo: 'Implantação', itens: Object.fromEntries(Object.entries(ext).map(([k, externo]) => [k, { externo }])) });
+  rhf('salvarIntegracao', { empresa: 'm1', sistema: 'Folha do escritório contábil', separador: ';', horas: 'decimal', cabecalho: true, limiar: 30 });
   const L = (col, rubrica, valor, parcelas, obs = '') => rhf('lancarFolha', { col, rubrica, valor, de: m0, parcelas, obs });
   for (const c of ['c1', 'c2', 'c3', 'c11']) L(c, '122', 18900, 0);
   L('c6', '130', 24500, 24, 'Consignado'); rhf('lancarFolha', { col: 'c4', rubrica: '131', usaFormula: true, de: m0, parcelas: 0 }); L('c5', '041', 15000, 0, 'Quebra de caixa');
@@ -172,7 +176,7 @@ export function segundoCliente(ms = Date.now()) {
     const { id } = rh('salvarColaborador', { nome, email: `${nome.split(' ')[0].normalize('NFD').replace(/[^a-zA-Z]/g, '').toLowerCase()}@horizonte.exemplo`, cargo, unidade, matricula: '', regime: 'banco', gestor: nome === 'Otávio Lemos' ? null : 'c1', papel: nome === 'Otávio Lemos' ? 'gestor' : 'colaborador', admissao: adm, jornada: 'j1' });
     db.por('colaboradores', { ...sv.col(id), matricula: String(100 + +id.slice(1)), inicioPonto: hoje, salarios: [{ de: adm, valor, motivo: 'Admissão' }] });
   }
-  const pf = rh('salvarPerfil', { nome: 'Contador', descricao: 'Consulta o fechamento e a folha.', escopo: 'empresa', perms: ['centros', 'fechamento', 'fechamento.exportar', 'folha', 'folha.exportar', 'contratos', 'lancamentos', 'tabelas'] }).id;
+  const pf = rh('salvarPerfil', { nome: 'Contador', descricao: 'Consulta o fechamento e a folha.', escopo: 'empresa', perms: ['centros', 'fechamento', 'fechamento.exportar', 'folha', 'folha.exportar', 'previa', 'previa.exportar', 'depara', 'contratos', 'lancamentos', 'tabelas'] }).id;
   rh('salvarAcesso', { nome: 'Paulo Siqueira', email: 'paulo@contabil.exemplo', cargo: 'Contador', papel: pf });
   return db.exportar();
 }

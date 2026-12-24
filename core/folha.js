@@ -1,5 +1,6 @@
 // Motor da folha: funções puras. Dinheiro sempre em centavos inteiros; percentuais em centésimos (750 = 7,5%).
 import { fatorExtra } from './regras.js';
+import { chaveExtra } from './depara.js';
 import { VARIAVEIS, analisar, avaliar, mostrar } from './formula.js';
 import { diaNum, diaSemana, dias, fimDoMes, somaDias, somaMeses } from './datas.js';
 
@@ -61,11 +62,18 @@ export const reais = (c) => (c / 100).toLocaleString('pt-BR', { minimumFractionD
 const hs = (m) => `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}`;
 
 class Recibo {
-  constructor(t, rubricas) { this.t = t; this.rub = new Map([...RUBRICAS, ...rubricas].map((r) => [r.id, r])); this.itens = []; this.formulas = []; this.erros = []; }
-  add(cod, valor, ref = '', memo = '', nome) {
+  constructor(t, rubricas, depara) { this.t = t; this.depara = depara; this.semVerba = new Set(); this.rub = new Map([...RUBRICAS, ...rubricas].map((r) => [r.id, r])); this.itens = []; this.formulas = []; this.erros = []; }
+  add(cod, valor, ref = '', memo = '', nome, base) {
     valor = Math.round(valor);
-    if (valor > 0) { const r = this.rub.get(cod); this.itens.push({ cod, codigo: r.codigo || cod, nome: nome || r.nome, tipo: r.tipo, inc: r.inc, ref, valor, memo }); }
+    if (valor > 0) { const r = this.rub.get(cod); this.itens.push({ cod, codigo: r.codigo || cod, nome: nome || r.nome, tipo: r.tipo, inc: r.inc, ref, valor, memo, ...(base && base !== cod && { base }) }); }
     return valor;
+  }
+  /** Item vindo do ponto: o de-para escolhe a verba. Sem verba definida, calcula na padrão e avisa. */
+  ponto(k, cod, valor, ref, memo, nome) {
+    const alvo = this.depara ? this.depara(k).rubrica : cod;
+    if (!alvo && Math.round(valor) > 0) this.semVerba.add(k);
+    const usa = alvo && this.rub.has(alvo) ? alvo : cod;
+    return this.add(usa, valor, ref, memo, usa === cod ? nome : undefined, cod);
   }
   /** Lançamento do mês: valor fixo ou fórmula, que só é calculada no fechamento do recibo. */
   lancar(l) {
@@ -119,7 +127,7 @@ class Recibo {
     return {
       col: col.id, nome: col.nome, cargo: col.cargo, setor: col.setor || 'Sem setor', rateio: col.rateio || null, matricula: col.matricula, salario: col.salario || 0,
       itens: this.itens.map(({ inc, ...i }) => ({ ...i, v: inc.includes('v') })), proventos: soma('P'), descontos: soma('D'), liquido: soma('P') - soma('D'),
-      baseInss: bi, baseIrrf: br, baseFgts: bf, inss, irrf, fgts, encargos: enc, custo: soma('P') - this.itens.filter((i) => ['110', '111', '112', '142'].includes(i.cod)).reduce((s, i) => s + i.valor, 0) - this.itens.filter((i) => ['050', '030'].includes(i.cod)).reduce((s, i) => s + i.valor, 0) + fgts + enc, ...(this.erros.length && { erros: this.erros }), ...extra,
+      baseInss: bi, baseIrrf: br, baseFgts: bf, inss, irrf, fgts, encargos: enc, custo: soma('P') - this.itens.filter((i) => ['110', '111', '112', '142'].includes(i.base || i.cod)).reduce((s, i) => s + i.valor, 0) - this.itens.filter((i) => ['050', '030'].includes(i.cod)).reduce((s, i) => s + i.valor, 0) + fgts + enc, ...(this.erros.length && { erros: this.erros }), ...(this.semVerba.size && { semVerba: [...this.semVerba] }), ...extra,
     };
   }
 }
@@ -140,12 +148,12 @@ export function diasDoMes(col, mes, ferias = []) {
 /** Uma linha por percentual. Fechamentos antigos só têm o total, pago pelo percentual simples. */
 function pagarExtras(f, p, r, vh, valorHora, rep) {
   const l = p.extras ? p.extras.filter((x) => x.rep === rep) : [{ pct: rep ? r.heRepouso : r.heNormal, min: (rep ? p.he100 : p.he50) || 0 }], cod = rep ? '021' : '020';
-  return l.reduce((s, x) => s + f.add(cod, (x.min / 60) * vh * fatorExtra(x), hs(x.min), `${valorHora}${x.ad ? `, mais ${x.ad}% de adicional noturno na base` : ''}, com ${x.pct}%${x.ad ? ' (OJ 97 da SDI-1 do TST)' : ''}.`, l.length > 1 || x.noite ? `${rep ? 'Repouso e feriado' : 'Horas extras'} ${x.pct}%${x.noite ? ' noturnas' : ''}` : undefined), 0);
+  return l.reduce((s, x) => s + f.ponto(chaveExtra(x), cod, (x.min / 60) * vh * fatorExtra(x), hs(x.min), `${valorHora}${x.ad ? `, mais ${x.ad}% de adicional noturno na base` : ''}, com ${x.pct}%${x.ad ? ' (OJ 97 da SDI-1 do TST)' : ''}.`, l.length > 1 || x.noite ? `${rep ? 'Repouso e feriado' : 'Horas extras'} ${x.pct}%${x.noite ? ' noturnas' : ''}` : undefined), 0);
 }
 
 /** Folha mensal. p = totais do ponto; r = regras do ponto; lanc = lançamentos do mês. */
-export function folhaMensal({ col, mes, ponto: p, regras: r, t, lanc = [], ferias = [], feriados = new Map(), adiantado = 0, jaFerias, rubricas = [] }) {
-  const f = new Recibo(t, rubricas), d = diasDoMes(col, mes, ferias), prop = d.dias / 30, ad = adicionais(col, t);
+export function folhaMensal({ col, mes, ponto: p, regras: r, t, lanc = [], ferias = [], feriados = new Map(), adiantado = 0, jaFerias, rubricas = [], depara }) {
+  const f = new Recibo(t, rubricas, depara), d = diasDoMes(col, mes, ferias), prop = d.dias / 30, ad = adicionais(col, t);
   const fixa = remuneracaoFixa(col, t), vh = fixa / r.divisor, vd = fixa / 30;
   const h = (min, fator) => (min / 60) * vh * fator, valorHora = `R$ ${reais(Math.round(vh))} por hora (R$ ${reais(fixa)} ÷ ${r.divisor})`;
   f.add('001', col.salario * prop, `${d.dias} dias`, d.dias === 30 ? 'Mês completo.' : `R$ ${reais(col.salario)} ÷ 30 × ${d.dias}.`);
@@ -153,19 +161,19 @@ export function folhaMensal({ col, mes, ponto: p, regras: r, t, lanc = [], feria
   f.add('011', ad.insal * prop, `${col.insalubridade}%`, `Sobre o salário mínimo de R$ ${reais(t.minimo)}.`);
   const adc = p.adcNoturno ?? p.noturno ?? 0; // fechamentos antigos só têm o total noturno
   const he = pagarExtras(f, p, r, vh, valorHora, false)
-    + f.add('022', h(p.vencido || 0, 1 + r.heNormal / 100), hs(p.vencido || 0), `Horas que venceram ou passaram do teto do banco. ${valorHora}, com ${r.heNormal}%.`)
+    + f.ponto('BANCO_HORAS_VENCIDO', '022', h(p.vencido || 0, 1 + r.heNormal / 100), hs(p.vencido || 0), `Horas que venceram ou passaram do teto do banco. ${valorHora}, com ${r.heNormal}%.`)
     + pagarExtras(f, p, r, vh, valorHora, true)
-    + f.add('023', h(adc, r.noitePct / 100), hs(adc), `${r.noitePct}% sobre ${valorHora}, já com a hora reduzida.${adc < (p.noturno || 0) ? ' As extras noturnas pagas já levam o adicional na base.' : ''}`);
+    + f.ponto('ADC_NOTURNO', '023', h(adc, r.noitePct / 100), hs(adc), `${r.noitePct}% sobre ${valorHora}, já com a hora reduzida.${adc < (p.noturno || 0) ? ' As extras noturnas pagas já levam o adicional na base.' : ''}`);
   if (t.dsrReflexo && he) {
     let uteis = 0, rep = 0;
     for (const x of dias(`${mes}-01`, fimDoMes(mes))) if (diaSemana(x) === 0 || feriados.has(x)) rep++; else uteis++;
     f.add('024', (he / uteis) * rep, `${rep}/${uteis}`, `R$ ${reais(he)} ÷ ${uteis} dias úteis × ${rep} domingos e feriados.`);
   }
-  f.add('025', h(p.intervaloDevido || 0, 1.5), hs(p.intervaloDevido || 0), 'Indenização, com 50% (CLT art. 71 §4º).');
-  f.add('026', h(p.interjornadaDevida || 0, 1.5), hs(p.interjornadaDevida || 0), 'Indenização, com 50% (OJ 355 da SDI-1).');
-  f.add('110', Math.min(p.faltas || 0, d.dias) * vd, `${p.faltas} dia(s)`, `R$ ${reais(fixa)} ÷ 30 por dia.`);
-  f.add('111', h(p.atraso || 0, 1), hs(p.atraso || 0), valorHora);
-  if (t.dsrPerdido) f.add('112', (p.repousosPerdidos || 0) * vd, `${p.repousosPerdidos} semana(s)`, 'Falta sem justificativa na semana (Lei 605/49).');
+  f.ponto('INTRAJORNADA_SUPRIMIDA', '025', h(p.intervaloDevido || 0, 1.5), hs(p.intervaloDevido || 0), 'Indenização, com 50% (CLT art. 71 §4º).');
+  f.ponto('INTERJORNADA_SUPRIMIDA', '026', h(p.interjornadaDevida || 0, 1.5), hs(p.interjornadaDevida || 0), 'Indenização, com 50% (OJ 355 da SDI-1).');
+  f.ponto('FALTA_INJUST', '110', Math.min(p.faltas || 0, d.dias) * vd, `${p.faltas} dia(s)`, `R$ ${reais(fixa)} ÷ 30 por dia.`);
+  f.ponto('ATRASO', '111', h(p.atraso || 0, 1), hs(p.atraso || 0), valorHora);
+  if (t.dsrPerdido) f.ponto('DSR_PERDIDO', '112', (p.repousosPerdidos || 0) * vd, `${p.repousosPerdidos} semana(s)`, 'Falta sem justificativa na semana (Lei 605/49).');
   for (const l of lanc) f.lancar(l);
   if (col.filhos) f.familia = { prop };
   if (col.vt) f.add('120', Math.min(col.vt, pct(col.salario * prop, t.vt)), `${t.vt / 100}%`, 'Até 6% do salário, limitado ao custo do vale.');
@@ -235,17 +243,17 @@ export const MOTIVOS = {
   justa: { nome: 'Dispensa por justa causa', aviso: null, multa: 0, prop: false },
   termino: { nome: 'Fim de contrato por prazo', aviso: null, multa: 0, prop: true },
 };
-export function rescisao({ col, data, motivo, avisoTrabalhado = false, saldoFgts = 0, saldoBanco = 0, media = 0, gozados = 0, pago13 = 0, inss13Pago = 0, irrf13Pago = 0, adiantado = 0, lanc = [], ferias = [], jaFerias, ponto: p = {}, regras: r, t, rubricas = [] }) {
-  const m = MOTIVOS[motivo], f = new Recibo(t, rubricas), fixa = remuneracaoFixa(col, t), rem = fixa + media, vh = fixa / r.divisor;
+export function rescisao({ col, data, motivo, avisoTrabalhado = false, saldoFgts = 0, saldoBanco = 0, media = 0, gozados = 0, pago13 = 0, inss13Pago = 0, irrf13Pago = 0, adiantado = 0, lanc = [], ferias = [], jaFerias, ponto: p = {}, regras: r, t, rubricas = [], depara }) {
+  const m = MOTIVOS[motivo], f = new Recibo(t, rubricas, depara), fixa = remuneracaoFixa(col, t), rem = fixa + media, vh = fixa / r.divisor;
   const anos = Math.floor((diaNum(data) - diaNum(col.admissao)) / 365.25), nAviso = Math.min(90, 30 + 3 * anos);
   const indeniza = !avisoTrabalhado && (m.aviso === 'empresa' || m.aviso === 'metade'), dAviso = indeniza ? (m.aviso === 'metade' ? nAviso / 2 : nAviso) : 0;
   const proj = m.aviso === 'empresa' && indeniza ? somaDias(data, nAviso) : data;
   const ds = diasDoMes({ ...col, desligamento: data }, data.slice(0, 7), ferias).dias;
   f.add('080', (fixa / 30) * ds, `${ds} dias`, `R$ ${reais(fixa)} ÷ 30 × ${ds}.`);
   for (const rep of [false, true]) pagarExtras(f, p, r, vh, `R$ ${reais(Math.round(vh))} por hora`, rep);
-  const adc = p.adcNoturno ?? p.noturno ?? 0; f.add('023', (adc / 60) * vh * (r.noitePct / 100), hs(adc));
+  const adc = p.adcNoturno ?? p.noturno ?? 0; f.ponto('ADC_NOTURNO', '023', (adc / 60) * vh * (r.noitePct / 100), hs(adc));
   if (saldoBanco > 0) f.add('085', (saldoBanco / 60) * vh * (1 + r.heNormal / 100), hs(saldoBanco), 'Horas não compensadas, pagas como extras (CLT art. 59 §3º).');
-  f.add('110', (p.faltas || 0) * (fixa / 30), `${p.faltas} dia(s)`);
+  f.ponto('FALTA_INJUST', '110', (p.faltas || 0) * (fixa / 30), `${p.faltas} dia(s)`);
   f.add('081', (rem / 30) * dAviso, `${dAviso} dias`, `30 dias mais 3 por ano completo (${anos})${m.aviso === 'metade' ? ', pela metade no acordo' : ''} (Lei 12.506/2011).`);
   if (m.aviso === 'empregado' && !avisoTrabalhado) f.add('142', rem, '30 dias', 'Aviso não cumprido pelo empregado (CLT art. 487 §2º).');
   for (const l of lanc) f.lancar(l);

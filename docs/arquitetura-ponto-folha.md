@@ -395,7 +395,7 @@ A prévia do envio é uma tela do RH, em `/rh/previa`:
 | Faixas por tipo de dia, fator, teto e saldo negativo do banco | Pronto na Fase 1 |
 | Extras diurnas e noturnas separadas, base noturna | Pronto na Fase 1 |
 | Apuração em eventos e espelho desmembrado | Pronto na Fase 1; os eventos são gravados no fechamento, ainda sem as tabelas da seção 4 |
-| De-para, código externo e prévia com variação | Novo; as rubricas já têm código |
+| De-para, código externo e prévia com variação | Pronto na Fase 2, em Folha > De-para do ponto e Prévia e envio; a fórmula por evento ficou de fora, porque a verba já aceita fórmula |
 | Estados do fechamento, versões, corte e retroativos | Novo; hoje só aberto e fechado, por mês civil |
 | Política por sindicato, área e pessoa | Novo; hoje é uma por cliente |
 | Sobreaviso, prontidão, jornada flexível, turno ininterrupto | Novo |
@@ -405,7 +405,7 @@ A prévia do envio é uma tela do RH, em `/rh/previa`:
 | Fase | Entrega | Pronta quando |
 | --- | --- | --- |
 | **1. Desmembramento (concluída)** | Eventos por dia, extra noturna corrigida, espelho e PDF desmembrados, tela de faixas com simulador | As somas batem em todos os dias do exemplo e o caso da seção 3 paga R$ 107,70 |
-| **2. Folha** | De-para, prévia com variação, exportação por código externo | Evento sem rubrica impede o envio |
+| **2. Folha (concluída)** | De-para, prévia com variação, exportação por código externo | Evento sem rubrica impede o envio |
 | **3. Fechamento** | Quatro estados, versões, data de corte e diferenças | Reabrir preserva a versão anterior |
 | **4. Governança** | Perfis revisados, auditoria com antes e depois, política por sindicato e área | Mudar uma regra mostra autor, valor antigo e novo |
 | **5. Integrações** | Sobreaviso, relógios, API, AFD e AEJ | Arquivos validados com o leiaute oficial |
@@ -414,6 +414,6 @@ A Fase 1 veio primeiro porque corrigia um pagamento a menor e porque todas as ou
 
 ## 9. Decisões em aberto
 
-1. **Folha de destino:** o plano usa a folha interna e exporta para um sistema externo. Se já houver um, o leiaute dele define a Fase 2.
+1. **Folha de destino:** o plano usa a folha interna e exporta para um sistema externo. Se já houver um, informe qual: o arquivo atual é um CSV configurável, e o leiaute próprio dele entra na Fase 5.
 2. **Corte:** o plano mantém o mês civil como padrão, com o dia 20 disponível.
 3. **Corrigir extras noturnas já pagas:** o plano corrige só daqui em diante. Rever meses fechados é decisão do contador.

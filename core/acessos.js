@@ -27,6 +27,8 @@ export const MODULOS = [
     ['fechamento', 'Fechamento', [['fechar', 'Fechar o mês'], ['reabrir', 'Reabrir o mês'], ['exportar', 'Baixar planilha']], { empresa: true }]] },
   { id: 'folha', nome: 'Folha', telas: [
     ['folha', 'Folha do mês', [['fechar', 'Fechar folha'], ['reabrir', 'Reabrir folha'], ['exportar', 'Baixar planilha']], { empresa: true }],
+    ['previa', 'Prévia e envio', [['exportar', 'Gerar arquivo para outro sistema']], { empresa: true }],
+    ['depara', 'De-para do ponto', [['editar', 'Mudar verbas, códigos e formato']], { empresa: true }],
     ['contratos', 'Contratos e salários', [['editar', 'Mudar contrato e salário'], ['reajustar', 'Reajuste coletivo']], { empresa: true }],
     ['lancamentos', 'Lançamentos', [['lancar', 'Lançar valor'], ['encerrar', 'Encerrar lançamento']], { empresa: true }],
     ['rescisao', 'Rescisão', [['efetivar', 'Efetivar desligamento']], { empresa: true }],
@@ -82,7 +84,7 @@ export const EXIGE = {
   empresas: ['empresas'], salvarEmpresaGrupo: ['empresas.editar'], resumoFolhas: ['folha'],
   folha: ['folha'], fecharFolha: ['folha.fechar'], reabrirFolha: ['folha.reabrir'], contratos: ['contratos'], salvarContrato: ['contratos.editar'], reajustar: ['contratos.reajustar'],
   lancamentosFolha: ['lancamentos'], lancarFolha: ['lancamentos.lancar'], encerrarLancamento: ['lancamentos.encerrar'],
-  opcoesRescisao: ['rescisao'], simularRescisao: ['rescisao'], efetivarRescisao: ['rescisao.efetivar'], tabelas: ['tabelas'], salvarTabela: ['tabelas.editar'], verbas: ['verbas'], testarFormula: ['verbas'], salvarVerba: ['verbas.editar'],
+  opcoesRescisao: ['rescisao'], simularRescisao: ['rescisao'], efetivarRescisao: ['rescisao.efetivar'], tabelas: ['tabelas'], salvarTabela: ['tabelas.editar'], verbas: ['verbas'], depara: ['depara'], salvarDepara: ['depara.editar'], salvarIntegracao: ['depara.editar'], previa: ['previa'], exportarEventos: ['previa.exportar'], testarFormula: ['verbas'], salvarVerba: ['verbas.editar'],
   auditoria: ['auditoria'], acessos: ['acessos'], salvarAcesso: ['acessos.editar'], salvarPerfil: ['acessos.perfis'], excluirPerfil: ['acessos.perfis'],
   // atendidas pelo server.js
   novaSenha: ['acessos.senha'], encerrarSessoes: ['acessos.senha'],
